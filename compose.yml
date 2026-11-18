@@ -1,0 +1,10 @@
+services:
+  pio:
+    #image: sglahn/platformio-core:latest
+    image: ghcr.io/fabricaio/docker-platformio-container:master
+    volumes:
+      - ./:/workspace
+    user: ${UID:-1000}
+    command: run -e ${PLATFORM:-esp32s3dev} ${RUN_ARGS:-}
+    devices:
+      - /dev/ttyACM0

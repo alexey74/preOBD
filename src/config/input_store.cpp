@@ -411,6 +411,9 @@ FLASHMEM bool saveInputConfig() {
     uint8_t checksum = 0;
 
     uint8_t savedInputs = 0;
+    
+    EEPROM.begin(EEPROM_TOTAL_BYTES);
+
     for (uint8_t i = 0; i < MAX_INPUTS && savedInputs < persistInputs; i++) {
         if (inputs[i].pin == 0xFF) continue;
         InputEEPROM rec;
@@ -473,6 +476,8 @@ FLASHMEM bool saveInputConfig() {
     header.checksum = (uint8_t)(checksum ^ arenaChecksumSeed(header));
     EEPROM.put(0, header);
     inputStoreForgetValidity();   // the store just changed (#598)
+
+    EEPROM.commit();
 
     msg.control.print(F("✓ Saved "));
     msg.control.print(savedInputs);
@@ -620,6 +625,8 @@ FLASHMEM bool loadInputConfig() {
         return false;  // no RAM mutated — prior in-RAM config left intact
     }
 
+    EEPROM.begin(EEPROM_TOTAL_BYTES);
+
     // ===== store validated — COMMIT (the only point past here that mutates RAM) =====
     releaseAllInputPins();   // the old inputs let go of their pins first (#652)
     memset(inputs, 0, sizeof(inputs));
@@ -749,6 +756,8 @@ FLASHMEM bool loadInputConfig() {
         if (dropped) msg.control.println(F("NOTE: some stored outputs don't fit this board and were dropped"));
     }
 
+    EEPROM.commit();
+
     // Terse info string (RAM-resident on AVR); the SAVE confirmation already
     // reports rule/action counts via flash F() strings.
     msg.debug.info(TAG_CONFIG, "Loaded %d inputs from EEPROM", numActiveInputs);
@@ -756,6 +765,8 @@ FLASHMEM bool loadInputConfig() {
 }
 
 FLASHMEM void resetInputConfig() {
+    EEPROM.begin(EEPROM_TOTAL_BYTES);
+
     // Clear the store header (magic zeroed → next load reverts to blank config).
     ConfigStoreHeader header = {};
     {
@@ -776,5 +787,6 @@ FLASHMEM void resetInputConfig() {
     rulesResetTables();  // empty Rule/Action tables too (#296 B4)
 #endif
 
+    EEPROM.commit();
     msg.control.println(F("Configuration reset"));
 }

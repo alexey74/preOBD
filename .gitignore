@@ -81,3 +81,5 @@ platformio_local.ini
 # committed boards/<board>/wiring.ini.example templates are kept.
 boards/*/wiring.ini
 !boards/*/wiring.ini.example
+compile_commands.json
+*.png

@@ -313,7 +313,9 @@ FLASHMEM bool saveSystemConfig(bool verbose) {
     systemConfig.checksum = calculateChecksum(&systemConfig);
 
     // Write to EEPROM
+    EEPROM.begin(EEPROM_TOTAL_BYTES);
     EEPROM.put(SYSTEM_CONFIG_ADDRESS, systemConfig);
+    EEPROM.commit();
 
     if (verbose) {
         msg.control.print(F("✓ System config saved (addr=0x"));
@@ -579,7 +581,10 @@ FLASHMEM void registerSystemPins(uint8_t busNeeds) {
  */
 bool loadSystemConfig() {
     SystemConfig temp;
+
+    EEPROM.begin(EEPROM_TOTAL_BYTES);
     EEPROM.get(SYSTEM_CONFIG_ADDRESS, temp);
+    EEPROM.commit();
 
     // Validate magic number
     if (temp.magic != SYSTEM_CONFIG_MAGIC) {
