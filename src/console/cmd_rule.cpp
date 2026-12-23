@@ -168,7 +168,9 @@ static FLASHMEM void printRuleRow(int i) {
     // live value for context, in base units like the limits it's compared to
     if (in) {
         msg.control.print(FTXT("  val="));
-        if (isnan(in->value)) {
+        if (!in->flags.hasReading) {
+            msg.control.print(FTXT("---"));                 // never read: judged as NaN (#732)
+        } else if (isnan(in->value)) {
             msg.control.print(FTXT("ERROR"));
         } else {
             msg.control.print(in->value);

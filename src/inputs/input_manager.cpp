@@ -497,7 +497,9 @@ bool setInputSensor(uint8_t pin, uint8_t sensorIndex) {
     // is overwritten, and whether or not the new sensor has an init.
     if (sensorChanged) releaseSensorPin(input);
 
-    // Apply sensor info to input
+    // Apply sensor info to input. A new sensor's first reading is still to
+    // come: the old one's value must not stand in for it (#732)
+    if (sensorChanged) input->flags.hasReading = 0;
     input->sensorIndex = sensorIndex;
     input->readFunction = info.readFunction;
     input->measurementType = info.measurementType;

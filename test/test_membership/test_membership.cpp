@@ -86,6 +86,7 @@ Input* getInputByPin(uint8_t pin) {
 static void addInput(uint8_t pin, float value) {
     g_inputs[g_inputCount].pin = pin;
     g_inputs[g_inputCount].value = value;
+    g_inputs[g_inputCount].flags.hasReading = 1;   // a read input: rules see its value (#732)
     g_inputCount++;
 }
 

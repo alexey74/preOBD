@@ -54,6 +54,7 @@ static void addPlainInput(uint8_t pin) {
     memset(&g_inputs[g_inputCount], 0, sizeof(Input));
     g_inputs[g_inputCount].pin = pin;
     g_inputs[g_inputCount].applicationIndex = 0xFF;
+    g_inputs[g_inputCount].flags.hasReading = 1;   // a read input: rules see its value (#732)
     g_inputCount++;
 }
 
@@ -63,6 +64,7 @@ static void addTemplatedInput(uint8_t pin) {
     memset(&g_inputs[g_inputCount], 0, sizeof(Input));
     g_inputs[g_inputCount].pin = pin;
     g_inputs[g_inputCount].applicationIndex = 0;
+    g_inputs[g_inputCount].flags.hasReading = 1;
     g_inputCount++;
 }
 
@@ -568,6 +570,32 @@ static void test_ack_ignores_warning_tier(void) {
     TEST_ASSERT_FALSE(rulesRuleAcked(a));
 }
 
+// #732: an input that has never been read (its saved sensor isn't in this
+// build, or no read has happened yet) holds a 0 that is no reading. Its rules
+// must see NaN like a missing input, not trip a BELOW alarm on that 0; the
+// first real reading, even a real 0, is judged as usual.
+static void test_an_unread_input_never_trips_its_rule(void) {
+    addPlainInput(12);
+    Input* in = getInputByPin(12);
+    in->flags.hasReading = 0;                         // loaded with sensor NONE
+    in->value = 0.0f;
+    rulesSetAlarmRuleForInput(12, RULE_BELOW, 0.5f, 0.0f, 0);
+    const int a = rulesAlarmRuleSlotForInput(12);
+    TEST_ASSERT_TRUE(a >= 0);
+
+    uint32_t t = 0;
+    const uint32_t settle = 1000 + (uint32_t)rules[a].warmupMs + 3 * (uint32_t)rules[a].debounceMs + 1000;
+    for (; t < settle; t += 50) rulesManagerUpdate(t);
+    TEST_ASSERT_NOT_EQUAL(RULE_ACTIVE, g_ruleContexts[a].state);
+    TEST_ASSERT_NOT_EQUAL(RULE_SEV_ALARM, rulesSystemSeverity());
+
+    in->flags.hasReading = 1;                         // a real reading of 0: low level
+    for (const uint32_t end = t + (uint32_t)rules[a].warmupMs + 3 * (uint32_t)rules[a].debounceMs + 1000; t < end; t += 50)
+        rulesManagerUpdate(t);
+    TEST_ASSERT_EQUAL(RULE_ACTIVE, g_ruleContexts[a].state);
+    TEST_ASSERT_EQUAL(RULE_SEV_ALARM, rulesSystemSeverity());
+}
+
 // =====================================================================
 // RULE RESET / SET APPLICATION reseed — templates are AUTO, so both
 // return an edited warn mode to AUTO (§11.5, amendment A7).
@@ -835,6 +863,7 @@ int main(int, char**) {
     RUN_TEST(test_ack_count_and_reset);
     RUN_TEST(test_ack_generation_moves_on_every_set_change_only);
     RUN_TEST(test_ack_ignores_warning_tier);
+    RUN_TEST(test_an_unread_input_never_trips_its_rule);
     RUN_TEST(test_rule_reset_returns_warn_to_auto);
     RUN_TEST(test_digital_preset_seeds_below_midpoint);
     RUN_TEST(test_reseed_for_input_returns_warn_to_auto);

@@ -92,12 +92,15 @@ FLASHMEM void printInputInfo(uint8_t pin) {
     msg.control.println(routes, HEX);
 
     msg.control.print(FTXT("  Current Value: "));
-    if (isnan(input->value)) {
+    if (!input->flags.hasReading) {
+        // Never read: no sensor, a sensor this build doesn't have, or not
+        // yet; its value isn't a reading (#732). The LCD shows "---" too.
+        if (input->readFunction) msg.control.print(FTXT("--- (not read yet)"));
+        else                     msg.control.print(FTXT("--- (no sensor)"));
+    } else if (isnan(input->value)) {
         msg.control.print(FTXT("ERROR"));
     } else {
         msg.control.print(convertFromBaseUnits(input->value, input->unitsIndex), 2);
-    }
-    {
         // A STATE input has an empty symbol (#729): no unit, no trailing space.
         const char* sym = getUnitStringByIndex(input->unitsIndex);
         if (pgm_read_byte(sym) != '\0') {
@@ -309,12 +312,14 @@ FLASHMEM void listAllInputs() {
             msg.control.print(FTXT(" ("));
             msg.control.print(inputs[i].displayName);
             msg.control.print(FTXT(") = "));
-            if (isnan(inputs[i].value)) {
+            if (!inputs[i].flags.hasReading) {
+                msg.control.print(FTXT("---"));             // never read: no reading to show (#732)
+            } else if (isnan(inputs[i].value)) {
                 msg.control.print(FTXT("ERROR"));
             } else {
                 msg.control.print(convertFromBaseUnits(inputs[i].value, inputs[i].unitsIndex));
             }
-            {
+            if (inputs[i].flags.hasReading) {
                 const char* sym = getUnitStringByIndex(inputs[i].unitsIndex);
                 if (pgm_read_byte(sym) != '\0') {   // STATE has none (#729)
                     msg.control.print(FTXT(" "));

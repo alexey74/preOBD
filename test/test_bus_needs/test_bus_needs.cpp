@@ -25,6 +25,7 @@
 
 #include "../../src/buses/pinctrl/pin_registry.cpp"
 #include "../../src/buses/pinctrl/pin_owner.cpp"
+#include "../../src/buses/pinctrl/pin_label.cpp"   // input_store names an unknown sensor's pin (#732)
 #include "../../src/buses/bus_needs.cpp"   // display vote; the sensor mapping is
                                         // inline in sensor_helpers.h
 // SENSOR_LIBRARY / UNITS_REGISTRY / APPLICATION_PRESETS are now defined in

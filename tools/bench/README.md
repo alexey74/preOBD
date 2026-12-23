@@ -34,6 +34,7 @@
 | `esp32_ble.py` | The S3's built-in BLE (HM-10 layout, FFE0/FFE1) from the Mac with bleak: `scan`, `cli` commands, `dump N` (each `SYSTEM DUMP JSON` must parse), `elm` ELM327 requests. Never SAVEs. |
 | `esp32_elm327.py` | #714: with USB held open, the console over FFE1 (VERSION, 5 intact dumps), ELM327 on `ESP32_BT` refused while the console holds it and answering ATZ/0100/0105/01B0 once it doesn't, and the console refused while ELM327 holds it. Never SAVEs. |
 | `esp32_pins.py` | #595: the S3's bus pins. **Needs jumpers 15-16 and 17-18.** Serial1 on 15/16, Serial2 on 17/18 with the USB console alive, 21 unclaimed, Wire on 8/9 beside Serial1 after a SAVE + reset; each loopback proved by making the port the console (it answers its own output until the watchdog resets, #716). SAVEs on purpose: backs up the config and the console secondary, restores both and compares the dump. |
+| `unknown_sensor.py` | #732: an input whose saved sensor the build doesn't have. **Needs a bench-only image** with that sensor's `nameHash` changed (build, copy the hex, revert; never commit). `LOAD` names the pin, `LIST INPUTS`/`INFO`/`RULE LIST` show `---`, the rule isn't ACTIVE. Never SAVEs; flash the normal image back after. |
 | `esp32_button.py` | The user button on the S3, with a person pressing: polls `ALARM STATUS` and prints the acknowledge (short press), `Display toggled` (long press) and a boot into CONFIG (held through a RST tap). Needs a Rule that alarms. Sends only `ALARM STATUS`. |
 
 **Long-running holders are started by a person, in their own terminal, and left

@@ -102,9 +102,11 @@ void rulesManagerUpdate(uint32_t now) {
 
         // Resolve the source input by pin (the stable input identity). A missing
         // source yields NaN, which the engine treats as untrustworthy — the rule
-        // can't assert (failsafe intent).
+        // can't assert (failsafe intent). So does one that has never been read:
+        // its 0 is no reading, and a saved sensor this build doesn't have
+        // (renamed, removed, compiled out) never reads at all (#732).
         Input* in = getInputByPin(rule.sourceInput);
-        float value = in ? in->value : NAN;
+        float value = (in && in->flags.hasReading) ? in->value : NAN;
 
         rulesRuleUpdate(rule, g_ruleContexts[i], value, now);
     }

@@ -28,6 +28,8 @@
 #include "../inputs/measurement_compat.h"  // units repair on load (#458)
 #include "../sensors/can_sensor_library/obd_output_pids.h"  // obdLengthFor (#516)
 #include "../core/message_api.h"
+#include "../core/far_string.h"                 // FTXT
+#include "../buses/pinctrl/pin_label.h"         // formatPinLabel
 #include "../core/log_tags.h"
 #include "../sensors/application_presets.h"
 #include "../sensors/sensor_library.h"
@@ -248,6 +250,18 @@ static FLASHMEM void applyInputRecord(const InputEEPROM& rec, Input& in) {
     in.applicationIndex = getApplicationIndexByHash(rec.applicationHash);
     in.sensorIndex = getSensorIndexByHash(rec.sensorHash);
     in.unitsIndex = getUnitsIndexByHash(rec.unitsHash);
+    // A sensor this build doesn't have (renamed, removed, compiled out) loads
+    // as none: the input is never read, and its rules see NaN, not 0 (#732).
+    // Say so, or the input just sits at "---" with no reason given.
+    if (in.sensorIndex == 0 && rec.sensorHash != 0) {
+        char label[8];
+        formatPinLabel(rec.pin, label, sizeof(label));
+        msg.control.print(FTXT("⚠ Input "));
+        msg.control.print(label);
+        msg.control.print(FTXT(": its saved sensor (hash 0x"));
+        msg.control.print(rec.sensorHash, HEX);
+        msg.control.println(FTXT(") is not in this firmware; it won't be read until you SET its sensor again"));
+    }
     const SensorInfo* flashInfo = getSensorByIndex(in.sensorIndex);
     if (flashInfo) {
         SensorInfo info;
