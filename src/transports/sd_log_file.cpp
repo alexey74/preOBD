@@ -55,6 +55,24 @@ inline bool fileFlush(File& f) {
 #endif
 }
 
+#if !defined(ARDUINO_ARCH_STM32)
+// `name` as the SD library wants it. The ESP32's refuses any path that doesn't
+// start with / (#752); the logger keeps the bare 8.3 name for its messages.
+class RootPath {
+public:
+    explicit RootPath(const char* name) {
+#if defined(ESP32)
+        snprintf(path_, sizeof(path_), "/%s", name);
+#else
+        snprintf(path_, sizeof(path_), "%s", name);
+#endif
+    }
+    operator const char*() const { return path_; }
+private:
+    char path_[14];   // / + 8.3 + NUL
+};
+#endif
+
 class SdLogFile : public LogFileSink {
 public:
     bool mounted() override      { return isSDInitialized(); }
@@ -177,7 +195,7 @@ private:
         if (r == FR_OK)      return NAME_TAKEN;
         return NAME_READ_ERROR;
 #else
-        return SD.exists(name) ? NAME_TAKEN : NAME_FREE;
+        return SD.exists(RootPath(name)) ? NAME_TAKEN : NAME_FREE;
 #endif
     }
 
@@ -191,7 +209,7 @@ private:
 #if defined(ARDUINO_ARCH_STM32)
         return SD.open(name, FA_WRITE | FA_CREATE_NEW);
 #elif defined(ESP32)
-        return SD.open(name, FILE_APPEND);
+        return SD.open(RootPath(name), FILE_APPEND);
 #else
         return SD.open(name, FILE_WRITE);
 #endif

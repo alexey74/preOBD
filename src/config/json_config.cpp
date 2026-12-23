@@ -2405,9 +2405,10 @@ bool saveConfigToSD(const char* filename) {
 
     // Create config directory if it doesn't exist
     msg.debug.debug(TAG_SD, "Checking for config directory");
-    if (!SD.exists("config")) {
+    // Absolute: the ESP32 library refuses a path without the leading / (#752)
+    if (!SD.exists("/config")) {
         msg.debug.debug(TAG_SD, "Creating config directory");
-        if (!SD.mkdir("config")) {
+        if (!SD.mkdir("/config")) {
             msg.debug.error(TAG_SD, "Failed to create config directory");
         } else {
             msg.debug.debug(TAG_SD, "config directory created");
