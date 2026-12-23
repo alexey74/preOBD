@@ -589,6 +589,25 @@ SPIClass* getActiveSPI() {
     return active_spi;
 }
 
+void pullUpActiveMISO() {
+    if (!active_spi) return;
+    // Pad settings only: pinMode() would take the pin away from SPI.
+    const uint8_t miso = getDefaultSPIMISO(active_spi_id);
+    (void)miso;
+#if defined(__IMXRT1062__)
+    *(portControlRegister(miso)) |= IOMUXC_PAD_PKE | IOMUXC_PAD_PUE | IOMUXC_PAD_PUS(3);   // 22k
+#elif defined(__MK66FX1M0__) || defined(__MK64FX512__)
+    *(portConfigRegister(miso)) |= PORT_PCR_PE | PORT_PCR_PS;
+#elif defined(ESP32)
+    gpio_pullup_en((gpio_num_t)miso);
+#elif defined(__AVR__)
+    digitalWrite(miso, HIGH);   // an input while SPI is on: this is its pull-up
+#endif
+#if !defined(ARDUINO_ARCH_STM32)
+    delayMicroseconds(10);      // the line's first rise, on a long wire
+#endif
+}
+
 SPIClass* acquireSPI() {
     if (active_spi) return active_spi;
 

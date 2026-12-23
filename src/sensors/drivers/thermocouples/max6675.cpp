@@ -34,6 +34,7 @@ void readMAX6675(Input *ptr) {
         ptr->value = NAN;
         return;
     }
+    pullUpActiveMISO();   // no chip: all ones, so the fault bit is set (#767)
     spi->beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE0));
     digitalWrite(ptr->pin, LOW);
     delayMicroseconds(1);

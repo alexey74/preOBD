@@ -947,7 +947,7 @@ static FLASHMEM void diagPrintDetail(const Input* in, const InputProbe* p) {
             msg.control.print(FTXT(" - genuine extreme or wiring/bias error"));
             break;
         case DV_OPEN_CIRCUIT:
-            msg.control.print(FTXT("thermocouple"));
+            msg.control.print(FTXT("thermocouple probe, or the chip's wiring"));
             break;
         case DV_NO_SIGNAL:
             msg.control.print(FTXT("no signal"));

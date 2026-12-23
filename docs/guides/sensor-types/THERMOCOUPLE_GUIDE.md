@@ -193,18 +193,13 @@ SAVE
 
 ## Troubleshooting
 
-### Reading Shows 0°C or -1°C
+### Reading Shows 0°C
 
-**Possible causes:**
-1. Thermocouple not connected
-2. Wiring reversed (swap + and -)
-3. Broken thermocouple wire
-4. Bad solder joint on module
+With a MAX6675, check the wiring before trusting it: the module's data wire (SO) held low, by a short to ground or a module with no power, reads 0°C. The MAX6675 sends the same reply at a true 0°C, so preOBD can't tell them apart. A MAX31855 in that state shows an error instead.
 
-**Check:**
-- Verify thermocouple continuity with multimeter
-- Check all solder joints
-- Swap + and - wires and test
+### Reading Drops as the Engine Warms
+
+The probe wires are reversed: swap + and -.
 
 ### Reading is Erratic or Jumpy
 
@@ -229,28 +224,20 @@ SAVE
 1. Ensure module is at stable ambient temperature
 2. Verify you're using K-type thermocouple (not J, T, or E type)
 
-### Reading Stuck at Maximum (1024°C or 1350°C)
-
-**Possible causes:**
-1. Open thermocouple circuit
-2. Thermocouple burned out
-3. CS pin conflict
-
-**Check:**
-- Test thermocouple continuity
-- Verify CS pin is unique (not shared with another device)
-
 ### SPI Communication Errors
 
 **Symptoms:**
 - Reading shows NaN or error value
 - Intermittent readings
 
+`SYSTEM DIAG INPUTS` says `NO BUS` when SPI isn't running, and `OPEN CIRCUIT` when no probe is connected or the module isn't answering.
+
 **Solutions:**
-1. Check VCC voltage (5V for 5V boards, 3.3V for 3.3V boards)
-2. Keep SPI wires short (<30cm)
-3. Add 10µF capacitor near module VCC
-4. Check for loose connections
+1. Check the probe, then the module's power and its data (DO/SO), clock and CS wires
+2. Check VCC voltage (5V for 5V boards, 3.3V for 3.3V boards)
+3. Keep SPI wires short (<30cm)
+4. Add 10µF capacitor near module VCC
+5. Check that no other device shares the CS pin
 
 ---
 

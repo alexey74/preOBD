@@ -24,6 +24,7 @@
 
 # ---------------------------------------------------------------------------
 # CLAIMED -- touches only a pin its code claimed first
+src/buses/bus_manager.cpp  pullUpActiveMISO  digitalWrite  miso   # CLAIMED: only while active_spi is set, which initSPIBus() does after claiming MISO (§12.5, #767)
 src/buses/serial_manager.cpp  initSerialPort  digitalWrite  HOST_NRF_RTS_PIN   # CLAIMED: Serial1's claimPins() (CTS/RTS with RX/TX) runs before begin() and these run only when it held (§12.5, #646)
 src/buses/serial_manager.cpp  initSerialPort  digitalWrite  HOST_NRF_RTS_PIN   # CLAIMED: Serial1's claimPins() (CTS/RTS with RX/TX) runs before begin() and these run only when it held (§12.5, #646)
 src/buses/serial_manager.cpp  initSerialPort  pinMode  HOST_NRF_CTS_PIN,INPUT_PULLDOWN   # CLAIMED: Serial1's claimPins() (CTS/RTS with RX/TX) runs before begin() and these run only when it held (§12.5, #646)

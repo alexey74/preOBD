@@ -10,6 +10,7 @@
 #include "../../../core/platform.h"
 #include "../../../buses/bus_manager.h"
 #include "../../../inputs/input.h"
+#include "max31855_frame.h"
 #include <SPI.h>
 
 /**
@@ -24,7 +25,7 @@
  * - Bits 2-0 indicate fault conditions
  * - Temperature data in bits 31-18 (14 bits, signed, 0.25°C resolution)
  *
- * @note Returns NAN if any fault is detected (thermocouple short/open, etc.)
+ * @note Returns NAN if any fault is detected (thermocouple short/open, no chip answering)
  */
 void readMAX31855(Input *ptr) {
     uint32_t d = 0;
@@ -37,6 +38,7 @@ void readMAX31855(Input *ptr) {
         ptr->value = NAN;
         return;
     }
+    pullUpActiveMISO();   // no chip: all ones, so the fault bits are set (#767)
     spi->beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE0));
     digitalWrite(ptr->pin, LOW);
     delayMicroseconds(1);
@@ -57,21 +59,5 @@ void readMAX31855(Input *ptr) {
     d <<= 8;
     d |= buf[3];
 
-    // Check fault bits
-    if (d & 0x07) {
-        ptr->value = NAN;
-        return;
-    }
-
-    // Extract temperature (top 14 bits, bits 31-18)
-    int16_t temp_raw;
-    if (d & 0x80000000) {
-        // Negative temperature
-        temp_raw = 0xFFFFC000 | ((d >> 18) & 0x00003FFF);
-    } else {
-        // Positive temperature
-        temp_raw = (d >> 18) & 0x00003FFF;
-    }
-
-    ptr->value = temp_raw * 0.25;  // Store in Celsius
+    ptr->value = max31855Celsius(d);
 }

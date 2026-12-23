@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New Engine RPM and Fuel Pressure inputs are shown on the display like every other input; before, they were hidden until `SET <pin> DISPLAY ENABLE`
 
 ### Fixed
+- A thermocouple module that isn't connected or has lost its data wire shows an error instead of a steady 0 °C, which kept its over-temperature alarm from ever sounding
 - A thermocouple whose SPI bus isn't running no longer fills the console with an error on every read, and `SYSTEM DIAG INPUTS` says `NO BUS` for it; before, it said `OPEN CIRCUIT`, as for a broken probe
 - Adding an I2C or SPI sensor while its bus is selected or declared but not running says to `SAVE` and reboot; before, it said no bus was declared and to run `BUS I2C 0`
 - A BME280 that briefly loses power is set up again and its readings show as errors until it has measured; before, it could report false values (about 0.67 bar and 3,300 m) until a reboot

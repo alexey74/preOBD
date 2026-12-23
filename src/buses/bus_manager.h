@@ -178,6 +178,14 @@ SPIClass* getActiveSPI();
  */
 SPIClass* acquireSPI();
 
+/**
+ * Pull the active SPI bus's MISO up, so a device that isn't there reads all
+ * ones instead of whatever the line floats to (#767). Call it before a read
+ * that needs that: on Teensy every SPI.begin(), such as the SD card's, sets
+ * the pin up again without it. The STM32 core already pulls it up.
+ */
+void pullUpActiveMISO();
+
 /** SPI counterpart of reportNoI2CBus() — see its doc comment. */
 bool reportNoSPIBus();
 
