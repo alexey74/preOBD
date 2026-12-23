@@ -54,6 +54,7 @@ src/buses/serial_manager.cpp  disableSerialPort  pinMode  pins[1],INPUT   # CLAI
 src/buses/serial_manager.cpp  disableSerialPort  pinMode  HOST_NRF_RTS_PIN,INPUT   # CLAIMED: RTS left undriven while Serial1 still holds it, just before releasePins() (§12.5: a released pin is not left an output, #646)
 src/config/json_config.cpp  loadConfigFromJSON  rulesActionsQuiesce  -   # CLAIMED: relay release/claim through the action helpers, after admission (§12.5, #648)
 src/config/json_config.cpp  loadConfigFromJSON  rulesSyncActionPins  isInConfigMode()   # CLAIMED: relay release/claim through the action helpers, after admission (§12.5, #648)
+src/config/input_store.cpp  deselectStoredThermocouples  pinOutputAt  rec.pin   # CLAIMED: stored input's pin (§12.2 source 2), only when pinsFree() finds no other holder, as loadInputConfig() checks (§12.5, #769)
 src/config/system_config.cpp  registerSystemPins  pinOutputAt  p   # CLAIMED: SD / MCP2515 CS deselect, only after its claimPins() held, HIGH latched before OUTPUT (§12.5, #646)
 src/config/system_config.cpp  registerSystemPins  pinOutputAt  p   # CLAIMED: SD / MCP2515 CS deselect, only after its claimPins() held, HIGH latched before OUTPUT (§12.5, #646)
 src/console/cmd_action.cpp  actionAdd  rulesSyncActionPins  isInConfigMode()   # CLAIMED: ACTION ADD/DEL through the action helpers: claim then configure, release OFF then INPUT (§12.5, #648)

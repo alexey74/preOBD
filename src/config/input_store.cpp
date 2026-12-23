@@ -36,6 +36,7 @@
 #include "../sensors/sensor_library.h"
 #include "../buses/pinctrl/pin_owner.h"
 #include "../buses/bus_needs.h"
+#include "../core/pin_level.h"               // pinOutputAt
 #include "../rules/rules_manager.h"    // rulesResetTables + rule/action table helpers
 
 // input_store.cpp is a COLD path: saveInputConfig/loadInputConfig/
@@ -666,6 +667,22 @@ FLASHMEM uint8_t storedInputBusNeeds() {
         needs |= busNeedsForSensorHash(rec.sensorHash);
     }
     return needs;
+}
+
+FLASHMEM void deselectStoredThermocouples() {
+    ConfigStoreHeader header;
+    if (!storeWillLoad(header)) return;
+    // The records loadInputConfig() will apply, with its own pin checks (§12.5)
+    for (uint8_t i = 0; i < header.numInputs && i < MAX_INPUTS && i < MAX_EEPROM_INPUTS; i++) {
+        InputEEPROM rec;
+        EEPROM.get(EEPROM_HEADER_SIZE + (size_t)i * EEPROM_INPUT_SIZE, rec);
+        const uint8_t sensor = getSensorIndexByHash(rec.sensorHash);
+        if (!(busNeedsForSensorIndex(sensor) & BUS_NEED_SPI) || !sensorFitsPin(sensor, rec.pin)) continue;
+        excludedStoredRecordIndex = i;
+        const bool mine = pinsFree(&rec.pin, 1, PIN_RANK_INPUT, "stored input");
+        excludedStoredRecordIndex = 0xFF;
+        if (mine) pinOutputAt(rec.pin, HIGH);
+    }
 }
 
 FLASHMEM bool loadInputConfig() {

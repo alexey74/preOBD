@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New Engine RPM and Fuel Pressure inputs are shown on the display like every other input; before, they were hidden until `SET <pin> DISPLAY ENABLE`
 
 ### Fixed
+- A saved thermocouple can no longer disturb an SD card or MCP2515 on the same SPI bus while they start up
 - A thermocouple module that isn't connected or has lost its data wire shows an error instead of a steady 0 °C, which kept its over-temperature alarm from ever sounding
 - A thermocouple whose SPI bus isn't running no longer fills the console with an error on every read, and `SYSTEM DIAG INPUTS` says `NO BUS` for it; before, it said `OPEN CIRCUIT`, as for a broken probe
 - Adding an I2C or SPI sensor while its bus is selected or declared but not running says to `SAVE` and reboot; before, it said no bus was declared and to run `BUS I2C 0`

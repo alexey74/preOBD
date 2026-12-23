@@ -30,6 +30,13 @@ wiring =
 Check your module's supply: one with its own 3.3 V regulator (most blue "HW-125"
 style boards) needs **5 V** on VCC and fails on 3.3 V, while a bare 3.3 V module
 must never get 5 V.
+
+Some 5 V modules can't share the bus with a thermocouple: they keep driving the data
+line (MISO) even when the card isn't selected. The thermocouple then reads
+`OPEN CIRCUIT` in `SYSTEM DIAG INPUTS`, and recovers when you unplug the module's MISO
+wire. Use a 3.3 V microSD breakout without a level shifter instead, or a board with a
+built-in slot.
+
 The card runs at up to 12 MHz. If a card reads as unformatted on long or breadboarded
 wiring, lower it with `-D SD_SPI_MAX_HZ=4000000`.
 

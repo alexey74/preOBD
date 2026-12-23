@@ -314,6 +314,53 @@ static void test_stored_thermocouple_asks_for_the_spi_bus(void) {
     TEST_ASSERT_EQUAL(BUS_NEED_SPI, storedInputBusNeeds());
 }
 
+// #769: a stored thermocouple's CS goes HIGH before the SD card or MCP2515 starts,
+// latch first, and no other sensor's pin is touched.
+static void test_stored_thermocouples_are_deselected(void) {
+    inputsTableIsLive = false;   // boot
+    const char* sensors[] = { "MAX6675", "VDO_120C_TABLE", "MAX31855" };
+    const uint8_t pins[]  = { 10, 14, 6 };
+    writeStore(sensors, pins, 3);
+    stubPinReset();
+    deselectStoredThermocouples();
+    const uint8_t cs[] = { 10, 6 };
+    for (uint8_t p : cs) {
+        TEST_ASSERT_EQUAL(OUTPUT, stubPinMode[p]);
+        TEST_ASSERT_EQUAL(HIGH, stubPinLatch[p]);
+    }
+    TEST_ASSERT_FALSE(stubPinModeSet[14]);
+    TEST_ASSERT_EQUAL('W', stubPinLog[1].kind);      // after pinMode(INPUT), HIGH before OUTPUT
+    TEST_ASSERT_EQUAL(HIGH, stubPinLog[1].value);
+    TEST_ASSERT_EQUAL(OUTPUT, stubPinLog[2].value);
+}
+
+// A record that won't get its pin at load must not drive it (§12.5).
+static void test_deselect_leaves_a_pin_it_does_not_own(void) {
+    inputsTableIsLive = false;   // boot
+    TEST_ASSERT_TRUE(registerPin_unchecked(10, PIN_CS, "SD CS", PIN_RANK_BUILTIN));
+    const char* sensors[] = { "MAX6675", "MAX31855", "VDO_120C_TABLE", "MAX6675" };
+    const uint8_t pins[]  = { 10, 6, 6, 0xF0 };   // held; shared with record 2; not a real pin
+    writeStore(sensors, pins, 4);
+    stubPinReset();
+    deselectStoredThermocouples();
+    TEST_ASSERT_FALSE(stubPinModeSet[10]);
+    TEST_ASSERT_FALSE(stubPinModeSet[6]);
+    TEST_ASSERT_FALSE(stubPinModeSet[0xF0]);
+}
+
+static void test_deselect_ignores_a_store_that_will_not_load(void) {
+    inputsTableIsLive = false;   // boot
+    const char* sensors[] = { "MAX6675" };
+    const uint8_t pins[]  = { 10 };
+    writeStore(sensors, pins, 1);
+    EEPROM.write(EEPROM_HEADER_SIZE, 11);   // breaks the checksum
+    inputStoreForgetValidity();
+    stubPinReset();
+    deselectStoredThermocouples();
+    TEST_ASSERT_FALSE(stubPinModeSet[10]);
+    TEST_ASSERT_FALSE(stubPinModeSet[11]);
+}
+
 // The ordering hazard the issue is about: with acquisition driven by the
 // records rather than by init order, WHERE the bus-needing record sits in the
 // store cannot change the outcome.
@@ -747,6 +794,9 @@ int main(int, char**) {
     RUN_TEST(test_stored_input_is_seen_before_inputs_table_is_live);
     RUN_TEST(test_bus_claim_refused_against_a_stored_input_before_load);
     RUN_TEST(test_corrupt_store_holds_no_pin_before_load);
+    RUN_TEST(test_stored_thermocouples_are_deselected);
+    RUN_TEST(test_deselect_leaves_a_pin_it_does_not_own);
+    RUN_TEST(test_deselect_ignores_a_store_that_will_not_load);
     RUN_TEST(test_save_and_reset_refresh_the_remembered_answer);
     RUN_TEST(test_boot_window_probe_does_not_misread_the_free_slot_sentinel);
 

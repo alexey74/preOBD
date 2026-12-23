@@ -238,6 +238,7 @@ The probe wires are reversed: swap + and -.
 3. Keep SPI wires short (<30cm)
 4. Add 10µF capacitor near module VCC
 5. Check that no other device shares the CS pin
+6. If an SD module is on the same bus, unplug its MISO wire: some 5 V modules block the thermocouple (see the [Data Logging Guide](../outputs/DATA_LOGGING_GUIDE.md))
 
 ---
 

@@ -40,6 +40,11 @@ void resetInputConfig();              // Clear all inputs and EEPROM
 //   version, bounds, checksum): records that fail it never load, so they hold
 //   no pin and need no bus (#598).
 uint8_t storedInputBusNeeds();
+
+// Drives the CS of every stored thermocouple HIGH. At boot, once the buses hold
+// their pins and before another SPI device (MCP2515, SD card) starts: a floating
+// CS could let the chip answer over it (#769). Skips a record that won't get its pin.
+void deselectStoredThermocouples();
 bool inputHoldsPin(uint8_t pin);
 
 // The stored-store validity the two answers above share is worked out once and

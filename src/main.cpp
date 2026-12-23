@@ -604,6 +604,7 @@ void setup() {
     // different vote.
     initConfiguredBuses();
     acquireRequiredBuses(busNeeds);
+    deselectStoredThermocouples();   // before the MCP2515 and the SD card start (#769)
 #if !PROFILE_HAS_NATIVE_CAN
     // An SPI CAN controller needs the SPI bus up first, so its CAN bus is
     // claimed after the vote above is served (#658). Native CAN stays inside
