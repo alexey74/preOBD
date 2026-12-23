@@ -32,7 +32,8 @@ void readMAX31855(Input *ptr) {
 
     SPIClass* spi = getActiveSPI();
     if (!spi) {
-        msg.debug.error(TAG_SENSOR, "SPI bus not running (see BUS SPI)");
+        // Not logged: this runs several times a second. SET, the boot notes and
+        // SYSTEM DIAG INPUTS say why (#761).
         ptr->value = NAN;
         return;
     }

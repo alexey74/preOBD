@@ -641,7 +641,7 @@ enum DiagVerdict {
     DV_IN_RANGE, DV_OUT_OF_RANGE, DV_OPEN, DV_SHORTED,
     DV_RAIL_HIGH, DV_RAIL_LOW, DV_OPEN_CIRCUIT, DV_NO_SIGNAL,
     DV_NEAR_LIMIT, DV_NO_READING,
-    DV_NO_BUS, DV_NO_DEVICE      // an I2C sensor's bus or chip (#746)
+    DV_NO_BUS, DV_NO_DEVICE      // the sensor's I2C (#746) or SPI (#762) bus, or its I2C chip
 };
 
 struct InputProbe {
@@ -808,7 +808,9 @@ static FLASHMEM void diagProbe(Input* in, InputProbe* p) {
             return;
         }
         switch (p->cls) {
-            case DC_THERMOCOUPLE: p->verdict = bad ? DV_OPEN_CIRCUIT : DV_IN_RANGE; break;
+            case DC_THERMOCOUPLE: p->verdict = !bad            ? DV_IN_RANGE
+                                             : getActiveSPI() ? DV_OPEN_CIRCUIT
+                                             : DV_NO_BUS; break;
             case DC_FREQUENCY:
             case DC_CAN:          p->verdict = bad ? DV_NO_SIGNAL    : DV_IN_RANGE; break;
             default:              p->verdict = bad ? DV_NO_READING   : DV_IN_RANGE; break;
@@ -951,8 +953,11 @@ static FLASHMEM void diagPrintDetail(const Input* in, const InputProbe* p) {
             msg.control.print(FTXT("no signal"));
             break;
         case DV_NO_BUS:
-            // Selected or declared only counts after SAVE + reboot; BUS I2C says which.
-            msg.control.print(FTXT("I2C bus not running: see BUS I2C, then SAVE and reboot"));
+            // Selected or declared only counts after SAVE + reboot; BUS I2C / BUS SPI say which.
+            if (p->cls == DC_THERMOCOUPLE)
+                msg.control.print(FTXT("SPI bus not running: see BUS SPI, then SAVE and reboot"));
+            else
+                msg.control.print(FTXT("I2C bus not running: see BUS I2C, then SAVE and reboot"));
             break;
         case DV_NO_DEVICE:
             if (p->bmeStatus == BME_ST_LOST) {

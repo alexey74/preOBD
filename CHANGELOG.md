@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New Engine RPM and Fuel Pressure inputs are shown on the display like every other input; before, they were hidden until `SET <pin> DISPLAY ENABLE`
 
 ### Fixed
+- A thermocouple whose SPI bus isn't running no longer fills the console with an error on every read, and `SYSTEM DIAG INPUTS` says `NO BUS` for it; before, it said `OPEN CIRCUIT`, as for a broken probe
 - Adding an I2C or SPI sensor while its bus is selected or declared but not running says to `SAVE` and reboot; before, it said no bus was declared and to run `BUS I2C 0`
 - A BME280 that briefly loses power is set up again and its readings show as errors until it has measured; before, it could report false values (about 0.67 bar and 3,300 m) until a reboot
 - SD logging starts at once on a card that already holds many logs: the next log number is found at power-up in one pass, where before every existing log was looked up while everything else waited (about 6 s with 250 logs on an ESP32-S3); numbers freed by deleting older logs are no longer reused
