@@ -681,6 +681,7 @@ void setup() {
     initSD();
     #if INCLUDE_SD_LOGGING
     sdLogSetSink(sdLogFile());   // the SD logger writes its files on the card (#692)
+    sdLogFindLastNumber();       // here, while nothing waits on loop() (#755)
     #endif
 
     // Initialize input manager (loads from EEPROM or config.h)

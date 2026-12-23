@@ -12,6 +12,10 @@
 
 #include "sd_fs.h"   // SD library for this platform (STM32: SDIO)
 #include "sd_manager.h"
+#include "sd_log_name.h"
+#if defined(ESP32)
+#include "ff.h"   // f_readdir()
+#endif
 #include "../core/watchdog.h"
 #include "../core/message_api.h"
 #include "../core/log_tags.h"
@@ -152,7 +156,57 @@ public:
         return closedBytes_ + (file_ ? filePosition() : 0);
     }
 
+    // Numbering carries on after the highest log on the card, so a number freed
+    // by deleting a log isn't reused. claimNextName() still looks the name up
+    // before it is created: a scan cut short by a read error can only cost
+    // time, never a log. After LOG9999, or a failed scan, it searches from 1.
+    FLASHMEM void findLastNumber() {
+        WatchdogScope window(SD_WDT_WINDOW_MS, SD_WDT_TAG);
+        const uint32_t t0 = millis();
+        uint16_t last = 0;
+        const bool ok = highestNumber(last);
+        index_ = (ok && last < SDLOG_MAX_FILE_INDEX) ? last : 0;
+        if (!ok) msg.debug.warn(TAG_SD, "SD log scan failed - the first log will open slowly");
+        else msg.debug.info(TAG_SD, "Highest SD log number: %u (%lu ms)", (unsigned)last,
+                            (unsigned long)(millis() - t0));
+    }
+
 private:
+    // One pass over the card's root. False: it couldn't be read to the end.
+    static FLASHMEM bool highestNumber(uint16_t& highest) {
+#if defined(CORE_TEENSY)
+        auto dir = SD.sdfs.open("/");
+        if (!dir) return false;
+        decltype(dir) entry;
+        char name[14];   // longer names come back cut or empty: not a log either way
+        while (entry.openNext(&dir, O_RDONLY)) {
+            name[0] = '\0';
+            entry.getName(name, sizeof(name));
+            entry.close();
+            const uint16_t n = sdLogNumber(name);
+            if (n > highest) highest = n;
+            watchdogReset();
+        }
+        return dir.getError() == 0;
+#else   // FatFs: ESP32, STM32
+#if defined(ESP32)
+        FF_DIR dir;   // DIR is the C library's there
+#else
+        DIR dir;
+#endif
+        if (f_opendir(&dir, "/") != FR_OK) return false;
+        FILINFO fi;
+        FRESULT r;
+        while ((r = f_readdir(&dir, &fi)) == FR_OK && fi.fname[0] != '\0') {
+            const uint16_t n = sdLogNumber(fi.fname);
+            if (n > highest) highest = n;
+            watchdogReset();
+        }
+        f_closedir(&dir);
+        return r == FR_OK;
+#endif
+    }
+
     // The ESP32's position() is ftell(), -1 once the card has failed: that
     // counted as 4.3 GB written (#335).
     uint64_t filePosition() {
@@ -170,8 +224,8 @@ private:
      * SD library's 8.3 short-name limit rejects outright.
      *
      * index_ persists across calls so a rotation or a re-enable resumes the
-     * scan instead of restarting it. A card holding thousands of logs makes
-     * this a long run of lookups, inside openNext()'s watchdog window.
+     * scan instead of restarting it. findLastNumber() sets it at boot, so this
+     * is normally one lookup.
      */
     enum NameScan : uint8_t { NAME_FREE, NAME_TAKEN, NAME_EXHAUSTED, NAME_READ_ERROR };
 
@@ -233,5 +287,9 @@ SdLogFile s_sdLogFile;
 }  // namespace
 
 LogFileSink* sdLogFile() { return &s_sdLogFile; }
+
+FLASHMEM void sdLogFindLastNumber() {
+    if (isSDInitialized()) s_sdLogFile.findLastNumber();
+}
 
 #endif // INCLUDE_SD_LOGGING

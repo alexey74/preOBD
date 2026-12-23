@@ -17,6 +17,11 @@
 
 // The one SD log file sink. Never null.
 LogFileSink* sdLogFile();
+
+// Find the highest log number on the card, in one pass over its root (#755).
+// Once, at boot, after initSD(): opening a log then takes one lookup instead
+// of one per existing log, in loop(). Nothing to do without a card.
+void sdLogFindLastNumber();
 #endif
 
 #endif // SD_LOG_FILE_H

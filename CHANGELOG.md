@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New Engine RPM and Fuel Pressure inputs are shown on the display like every other input; before, they were hidden until `SET <pin> DISPLAY ENABLE`
 
 ### Fixed
+- SD logging starts at once on a card that already holds many logs: the next log number is found at power-up in one pass, where before every existing log was looked up while everything else waited (about 6 s with 250 logs on an ESP32-S3); numbers freed by deleting older logs are no longer reused
 - ESP32-S3: SD logging and `SAVE <file>.json` work on a wired SD card module, and pulling the card stops the log (`SYSTEM SD` says `removed`); before, the card mounted but no file could be created
 - ESP32-S3: OBD-II PIDs whose reply takes several CAN frames (boost 0x70, EGT 0x78/0x79, run time 0x7F) read reliably; before, more than a third of those replies could be lost, because some CAN frames were sent with the wrong type
 - `SYSTEM DIAG INPUTS` no longer reports a BME280 as an open thermocouple: it says whether the I2C bus is selected and the chip answers, and names I2C and CAN inputs by their label (`I2C:0`, not `240`)

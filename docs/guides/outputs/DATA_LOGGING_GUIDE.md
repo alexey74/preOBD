@@ -82,9 +82,11 @@ so rows are correlatable within a session but not tied to wall-clock time.
 
 ### Files
 
-Files are written to the card root as `LOG0001.CSV`, `LOG0002.CSV`, … The
-next free number is claimed when logging starts, so a power cycle always begins
-a new file rather than appending to the previous drive's.
+Files are written to the card root as `LOG0001.CSV`, `LOG0002.CSV`, … Each
+new file takes the number after the highest one on the card at power-up, so a
+power cycle always begins a new file rather than appending to the previous
+drive's. The number of a log you deleted is used again only if it was the
+highest, or once the card has reached `LOG9999.CSV`.
 
 In `WIDE`, the column set is fixed when a file is opened. Changing what gets
 logged mid-session — adding or clearing an input, toggling its SD routing,
