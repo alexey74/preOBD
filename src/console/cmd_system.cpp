@@ -17,6 +17,9 @@
 #include "../core/watchdog.h"   // WatchdogKickingPrint, DIAG WATCHDOG STALL
 #include "../buses/pinctrl/bus_pin_roles.h"   // busPinRole() for the DIAG PINS sweep (#304)
 #include "../buses/pinctrl/board_pins.h"     // the analog pins the DIAG PINS sweep walks (#570)
+#include "../buses/pinctrl/pin_label.h"      // DIAG INPUTS prints I2C:0, not 240 (#746)
+#include "diag_classify.h"
+#include "../sensors/drivers/environmental/bme280.h"   // why a BME280 reads NaN (#746)
 #include "../config/system_config.h"
 #include "../config/json_config.h"
 #include "../core/message_api.h"
@@ -616,21 +619,14 @@ static void diagSectionHw() {
 // raw ADC -> resistance/voltage -> verdict, deliberately separate from the
 // read functions. See issue #238.
 
-// Diagnostic class — how a given input is electrically probed.
-enum DiagClass {
-    DC_RESISTIVE,    // divider sense: raw ADC -> ohms (thermistor / resistive pressure / level)
-    DC_VOLTAGE,      // direct/divider voltage at the pin
-    DC_FREQUENCY,    // edge-counted (RPM / speed) — passive for now
-    DC_CAN,          // CAN-imported frame — passive for now
-    DC_THERMOCOUPLE, // SPI amp; runtime read already returns NaN on open-circuit bit
-    DC_OTHER         // digital / environmental — passive
-};
+// DiagClass (how an input is probed) lives in diag_classify.h (#746).
 
 // Verdict — names the electrical condition observed, never a guess.
 enum DiagVerdict {
     DV_IN_RANGE, DV_OUT_OF_RANGE, DV_OPEN, DV_SHORTED,
     DV_RAIL_HIGH, DV_RAIL_LOW, DV_OPEN_CIRCUIT, DV_NO_SIGNAL,
-    DV_NEAR_LIMIT, DV_NO_READING
+    DV_NEAR_LIMIT, DV_NO_READING,
+    DV_NO_BUS, DV_NO_DEVICE      // an I2C sensor's bus or chip (#746)
 };
 
 struct InputProbe {
@@ -649,27 +645,13 @@ struct InputProbe {
     float voltage;       // volts at the pin
     float cooked;        // the runtime/display value (shown, labeled)
     DiagVerdict verdict;
+    bool  isBme280;      // DC_I2C from the BME280 driver: the two below hold
+    Bme280Status bmeStatus;
+    uint8_t bmeAddr;     // 0x76/0x77 once found, else 0
 };
 
 static FLASHMEM DiagClass diagClassify(const Input* in) {
-    switch (in->calibrationType) {
-        case CAL_THERMISTOR_STEINHART:
-        case CAL_THERMISTOR_BETA:
-        case CAL_THERMISTOR_TABLE:
-        case CAL_PRESSURE_POLYNOMIAL:
-        case CAL_PRESSURE_TABLE:
-        case CAL_LEVEL_TABLE:      return DC_RESISTIVE;
-        case CAL_VOLTAGE_DIVIDER:
-        case CAL_LINEAR:           return DC_VOLTAGE;
-        case CAL_RPM:
-        case CAL_SPEED:            return DC_FREQUENCY;
-        case CAL_CAN_IMPORT:       return DC_CAN;
-        case CAL_NONE:
-        default:
-            // Thermocouples register as CAL_NONE + temperature (MAX6675/31855).
-            if (in->measurementType == MEASURE_TEMPERATURE) return DC_THERMOCOUPLE;
-            return DC_OTHER;
-    }
+    return diagClassifySensor(in->sensorIndex, in->calibrationType, in->measurementType);
 }
 
 // Bias resistor is field 0 of every resistive calibration variant, in both the
@@ -795,6 +777,21 @@ static FLASHMEM void diagProbe(Input* in, InputProbe* p) {
         p->cooked = in->value;
         in->value = live;
         bool bad = isnan(in->value);
+        if (p->cls == DC_I2C && diagSensorIsBme280(in->sensorIndex)) {
+            // The read just asked the chip, so the driver's status is fresh.
+            p->isBme280 = true;
+            p->bmeStatus = bme280Status();
+            p->bmeAddr = bme280Address();
+            if (bad) {
+                p->verdict = (p->bmeStatus == BME_ST_NO_BUS)    ? DV_NO_BUS
+                           : (p->bmeStatus == BME_ST_NOT_FOUND ||
+                              p->bmeStatus == BME_ST_LOST)      ? DV_NO_DEVICE
+                           : DV_NO_READING;
+            } else {
+                p->verdict = DV_IN_RANGE;
+            }
+            return;
+        }
         switch (p->cls) {
             case DC_THERMOCOUPLE: p->verdict = bad ? DV_OPEN_CIRCUIT : DV_IN_RANGE; break;
             case DC_FREQUENCY:
@@ -847,6 +844,8 @@ static FLASHMEM const __FlashStringHelper* diagVerdictLabel(DiagVerdict v) {
         case DV_OPEN_CIRCUIT: return F("OPEN CIRCUIT");
         case DV_NO_SIGNAL:    return F("NO SIGNAL");
         case DV_NEAR_LIMIT: return F("NEAR LIMIT");
+        case DV_NO_BUS:       return F("NO BUS");
+        case DV_NO_DEVICE:    return F("NO DEVICE");
         default:              return F("NO READING");
     }
 }
@@ -876,6 +875,7 @@ static FLASHMEM const __FlashStringHelper* diagClassLabel(DiagClass c) {
         case DC_FREQUENCY:    return F("frequency (passive)");
         case DC_CAN:          return F("CAN import (passive)");
         case DC_THERMOCOUPLE: return F("thermocouple (passive)");
+        case DC_I2C:          return F("I2C (passive)");
         default:              return F("other (passive)");
     }
 }
@@ -935,8 +935,25 @@ static FLASHMEM void diagPrintDetail(const Input* in, const InputProbe* p) {
         case DV_NO_SIGNAL:
             msg.control.print(FTXT("no signal"));
             break;
+        case DV_NO_BUS:
+            // Set at start-up: a BUS I2C now only counts after SAVE + reboot.
+            msg.control.print(FTXT("no I2C bus at start-up: BUS I2C <n>, SAVE, reboot"));
+            break;
+        case DV_NO_DEVICE:
+            if (p->bmeStatus == BME_ST_LOST) {
+                msg.control.print(FTXT("BME280 at 0x"));
+                msg.control.print((unsigned int)p->bmeAddr, HEX);
+                msg.control.print(FTXT(" stopped answering"));
+            } else {
+                // Looked for once, at start-up: rewiring needs a reboot.
+                msg.control.print(FTXT("no BME280 at 0x76 or 0x77 at start-up; reboot after wiring"));
+            }
+            break;
         case DV_NO_READING:
-            msg.control.print(FTXT("no reading"));
+            if (p->isBme280 && p->bmeStatus == BME_ST_NOT_BUILT)
+                msg.control.print(FTXT("BME280 support is not in this build"));
+            else
+                msg.control.print(FTXT("no reading"));
             break;
         default:  // IN RANGE
             msg.control.print(p->cooked, 1);
@@ -947,13 +964,26 @@ static FLASHMEM void diagPrintDetail(const Input* in, const InputProbe* p) {
 }
 
 // Verbose: the full evidence chain, then the verdict.
+// "pin A1", "pin 12", "pin I2C:0": the label LIST INPUTS uses (#746).
+static FLASHMEM void diagPrintPin(const Input* in) {
+    char label[8];
+    formatPinLabel(in->pin, label, sizeof(label));
+    msg.control.print(FTXT("   pin "));
+    msg.control.print(label);
+}
+
 static FLASHMEM void diagPrintVerbose(const Input* in, const InputProbe* p) {
     msg.control.print(FTXT("[inputs]      "));
     msg.control.print(in->abbrName);
-    msg.control.print(FTXT("   pin "));
-    msg.control.print(in->pin);
+    diagPrintPin(in);
     msg.control.print(FTXT("   "));
-    msg.control.println(diagClassLabel(p->cls));
+    if (p->isBme280 && p->bmeAddr) {
+        msg.control.print(FTXT("I2C (BME280 at 0x"));
+        msg.control.print((unsigned int)p->bmeAddr, HEX);
+        msg.control.println(FTXT(")"));
+    } else {
+        msg.control.println(diagClassLabel(p->cls));
+    }
 
     if (p->cls == DC_RESISTIVE || p->cls == DC_VOLTAGE) {
         msg.control.print(FTXT("                raw      "));
@@ -999,7 +1029,14 @@ static FLASHMEM void diagPrintVerbose(const Input* in, const InputProbe* p) {
     msg.control.println();
 
     msg.control.print(FTXT("              -> "));
-    msg.control.println(diagVerdictLabel(p->verdict));
+    msg.control.print(diagVerdictLabel(p->verdict));
+    if (p->verdict == DV_NO_BUS || p->verdict == DV_NO_DEVICE ||
+        (p->isBme280 && p->verdict == DV_NO_READING)) {
+        msg.control.print(FTXT("   ("));
+        diagPrintDetail(in, p);
+        msg.control.print(FTXT(")"));
+    }
+    msg.control.println();
 }
 
 static FLASHMEM void diagSectionInputs(bool verbose) {
@@ -1020,8 +1057,7 @@ static FLASHMEM void diagSectionInputs(bool verbose) {
         // Compact: verdict-forward one-liner.
         msg.control.print(FTXT("[inputs]      "));
         msg.control.print(in->abbrName);
-        msg.control.print(FTXT("   pin "));
-        msg.control.print(in->pin);
+        diagPrintPin(in);
         msg.control.print(FTXT("   "));
         msg.control.print(diagVerdictLabel(p.verdict));
         msg.control.print(FTXT("   ("));

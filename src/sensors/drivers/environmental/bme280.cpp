@@ -17,6 +17,7 @@
 #include "../../../core/log_tags.h"
 #include "../../../config/system_config.h"   // seaLevelPressureHpa() (SYSTEM SEA_LEVEL)
 #include <Wire.h>
+#include "bme280.h"
 
 #if INCLUDE_BME280
 #include <Adafruit_BME280.h>
@@ -34,6 +35,7 @@ static const uint32_t BME280_SETUP_MS = 1000;
 static bool bme280_lost = false;          // stopped answering
 static bool bme280_needs_setup = false;   // re-apply settings at the next read
 static uint32_t bme280_last_setup = 0;
+static Bme280Status bme280_setup_result = BME_ST_NOT_STARTED;   // for diagnostics (#746)
 
 // ===== INITIALIZATION =====
 
@@ -64,6 +66,7 @@ void initBME280(Input* ptr) {
     TwoWire* i2c = getActiveI2C();
     if (!i2c) {
         msg.debug.error(TAG_SENSOR, "I2C not configured — run 'BUS I2C 0' then SAVE and reboot");
+        bme280_setup_result = BME_ST_NO_BUS;
         delete bme280_ptr;
         bme280_ptr = nullptr;
         return;
@@ -76,6 +79,7 @@ void initBME280(Input* ptr) {
         bme280_i2c_address = 0x77;
     }
 
+    bme280_setup_result = bme280_initialized ? BME_ST_OK : BME_ST_NOT_FOUND;
     if (bme280_initialized) {
         // Show virtual pin number (I2C:0, I2C:1, etc.)
         if (ptr->pin >= 0xF0) {
@@ -201,9 +205,23 @@ void readBME280Elevation(Input *ptr) {
     }
 }
 
+// ===== DIAGNOSTICS (#746) =====
+
+Bme280Status bme280Status() {
+    if (bme280_initialized) return bme280_lost ? BME_ST_LOST : BME_ST_OK;
+    return bme280_setup_result;
+}
+
+uint8_t bme280Address() {
+    return bme280_initialized ? bme280_i2c_address : 0;
+}
+
 #else
 
 // ===== STUB IMPLEMENTATIONS (BME280 DISABLED) =====
+
+Bme280Status bme280Status() { return BME_ST_NOT_BUILT; }
+uint8_t bme280Address() { return 0; }
 
 void initBME280(Input* ptr) {
     msg.debug.warn(TAG_SENSOR, "BME280 support not compiled in");

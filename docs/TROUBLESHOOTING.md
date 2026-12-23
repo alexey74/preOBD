@@ -41,7 +41,7 @@ See the [Config/Run Mode Guide](guides/configuration/CONFIG_RUN_MODE_GUIDE.md).
 ## Sensor Readings
 
 **An input reads `ERROR`/`NaN` (`ERR` on the LCD).**
-1. `SYSTEM DIAG INPUTS` — says whether the input looks open, shorted or out of range.
+1. `SYSTEM DIAG INPUTS` — says whether the input looks open, shorted or out of range; for a BME280, whether its I2C bus is selected and the chip answers.
 2. `SYSTEM DIAG PINS` — live voltage on every analog pin; find which pin the sensor is actually on.
 3. Resistive senders need a **bias resistor from the pin to VCC** and the sender body grounded
    ([Bias Resistor Guide](guides/hardware/BIAS_RESISTOR_GUIDE.md)).

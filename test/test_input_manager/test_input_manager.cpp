@@ -55,6 +55,7 @@ uint8_t obdBuildAnswer(const Input&, uint8_t*) { return 0; }
 void canLayoutMarkStale() {}
 #include "../../src/config/json_config.cpp"
 #include "../../src/buses/pinctrl/pin_label.cpp"   // exportInputToJSON (#499 round trip)
+#include "../../src/console/diag_classify.cpp"     // DIAG INPUTS classes (#746)
 
 // Firmware symbols input_manager.cpp / json_config.cpp expect from other TUs
 // (shared with test_json_calibration).
@@ -1509,6 +1510,46 @@ static void test_pin_kind_predicate(void) {
 }
 
 
+// ---------------------------------------------------------------------------
+// #746: SYSTEM DIAG INPUTS classes an I2C sensor by its bus, never as a
+// thermocouple; only the thermocouple amplifiers are thermocouples.
+// ---------------------------------------------------------------------------
+static void test_diag_classes_every_library_sensor(void) {
+    uint8_t thermocouples = 0, i2c = 0;
+    for (uint8_t i = 1; i < NUM_SENSORS; i++) {
+        const SensorInfo* s = getSensorByIndex(i);
+        const char* name = getSensorNameByIndex(i);
+        PinTypeRequirement kind = (PinTypeRequirement)pgm_read_byte(&s->pinTypeRequirement);
+        DiagClass c = diagClassifySensor(i,
+            (CalibrationType)pgm_read_byte(&s->calibrationType),
+            (MeasurementType)pgm_read_byte(&s->measurementType));
+        if (kind == PIN_I2C) {
+            TEST_ASSERT_EQUAL_MESSAGE(DC_I2C, c, name);
+            TEST_ASSERT_TRUE_MESSAGE(diagSensorIsBme280(i), name);
+            i2c++;
+        } else {
+            TEST_ASSERT_NOT_EQUAL_MESSAGE(DC_I2C, c, name);
+            TEST_ASSERT_FALSE_MESSAGE(diagSensorIsBme280(i), name);
+        }
+        if (c == DC_THERMOCOUPLE) {
+            TEST_ASSERT_EQUAL_MESSAGE(PIN_DIGITAL, kind, name);
+            thermocouples++;
+        }
+    }
+    TEST_ASSERT_EQUAL_UINT8(4, i2c);   // the four BME280 entries
+    TEST_ASSERT_TRUE(thermocouples >= 2);
+    const uint8_t tcs[] = { getSensorIndexByName("MAX6675"), getSensorIndexByName("MAX31855") };
+    for (uint8_t t : tcs) {
+        TEST_ASSERT_EQUAL(DC_THERMOCOUPLE,
+            diagClassifySensor(t, CAL_NONE, MEASURE_TEMPERATURE));
+    }
+    // A BME280 temperature: no calibration and a temperature, as a
+    // thermocouple has, but it is an I2C sensor.
+    TEST_ASSERT_EQUAL(DC_I2C,
+        diagClassifySensor(getSensorIndexByName("BME280_TEMP"), CAL_NONE, MEASURE_TEMPERATURE));
+}
+
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_can_import_application_override);
@@ -1584,5 +1625,6 @@ int main(int, char**) {
     RUN_TEST(test_json_import_refuses_digital_and_i2c_misfits);
     RUN_TEST(test_eeprom_load_of_digital_and_i2c_misfits);
     RUN_TEST(test_pin_kind_predicate);
+    RUN_TEST(test_diag_classes_every_library_sensor);
     return UNITY_END();
 }
