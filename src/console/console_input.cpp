@@ -132,15 +132,23 @@ FLASHMEM static bool feedByte(uint8_t id, char c) {
     return true;
 }
 
-// Read one source until it is empty, or until a command it ran stopped it
-// being a source (BUS SERIAL <n> DISABLE from that port: a port that was
-// turned off must not be read again, #558)
+// Read what one source had waiting when the pass began, or less if a command
+// it ran stopped it being a source (BUS SERIAL <n> DISABLE from that port: a
+// port that was turned off must not be read again, #558).
+// Only what was waiting: the echo and the replies go out on the same port,
+// so a port that hears its own output (TX wired to RX, a device with echo on,
+// two consoles answering each other) would never run dry, and loop() would
+// stay here until the watchdog reset the board, at every boot if it is the
+// saved console (#716). What arrives during the pass is read on the next one;
+// that is never more than the port's receive buffer, so nothing is slower.
 FLASHMEM static void pumpSource(const Source& s) {
     if (s.needConnected && !s.t->isConnected()) return;
     s_activeId = s.id;
     consoleSetActive(s.t);
-    while (s.t->available()) {
-        const char c = (char)s.t->read();
+    for (int waiting = s.t->available(); waiting > 0; waiting--) {
+        const int b = s.t->read();
+        if (b < 0) break;                               // fewer than it said
+        const char c = (char)b;
         if (feedByte(s.id, c) && (!consoleIsSource(s.id) || transportGet(s.id) != s.t)) break;
     }
 }

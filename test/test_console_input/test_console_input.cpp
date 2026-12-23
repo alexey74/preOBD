@@ -44,10 +44,17 @@ public:
     const char* name = "FAKE";
     uint8_t caps = CAP_HARDWARE_SERIAL;
     TransportState state = TRANSPORT_CONNECTED;
-    size_t write(uint8_t c) override { out += (char)c; return 1; }
+    bool looped = false;                   // TX wired to RX: what it writes comes back (#716)
+    size_t reads = 0;
+    size_t write(uint8_t c) override { out += (char)c; if (looped) in += (char)c; return 1; }
     size_t write(const uint8_t* b, size_t n) override { for (size_t i = 0; i < n; i++) write(b[i]); return n; }
     int available() override { return (int)in.size(); }
-    int read() override { if (in.empty()) return -1; char c = in[0]; in.erase(0, 1); return (uint8_t)c; }
+    int read() override {
+        // A looped port never runs dry; stop it here so a pump that never
+        // returns fails the test instead of hanging it
+        if (looped && ++reads > 100000) in.clear();
+        if (in.empty()) return -1;
+        char c = in[0]; in.erase(0, 1); return (uint8_t)c; }
     int peek() override { return in.empty() ? -1 : (uint8_t)in[0]; }
     void flush() override {}
     const char* getName() const override { return name; }
@@ -230,6 +237,35 @@ static void test_a_source_that_appears_mid_pump_is_still_read(void) {
     TEST_ASSERT_EQUAL(TRANSPORT_USB_SERIAL, g_ran[1].source);
 }
 
+// #716: a console port that hears its own output (a TX-RX jumper, an echoing
+// device) must not keep the pump forever. Each pass reads only what was
+// waiting when it began; the echo and the replies wait for the next pass,
+// and the other sources are still read in the same pass.
+static void test_a_looped_port_never_keeps_the_pump(void) {
+    g_portActive[1] = true;
+    planeSetUnchecked(PLANE_CONTROL, TRANSPORT_SERIAL1, true);   // the secondary
+    s1.looped = true;
+    s1.in = "X\r";
+    usb.in = "VERSION\r";
+    consolePump();
+    TEST_ASSERT_TRUE(s1.reads < 100000);               // returned on its own
+    TEST_ASSERT_EQUAL(2, (int)g_ran.size());
+    TEST_ASSERT_EQUAL_STRING("VERSION", g_ran[0].words.c_str());   // the primary first
+    TEST_ASSERT_EQUAL(TRANSPORT_USB_SERIAL, g_ran[0].source);
+    TEST_ASSERT_EQUAL_STRING("X", g_ran[1].words.c_str());
+    TEST_ASSERT_EQUAL(TRANSPORT_SERIAL1, g_ran[1].source);
+    TEST_ASSERT_EQUAL_STRING("X\r\nRpreOBD> ", s1.in.c_str());   // its output, read next pass
+
+    for (int i = 0; i < 50; i++) consolePump();         // it keeps talking to itself...
+    TEST_ASSERT_TRUE(s1.reads < 100000);
+    usb.in = "CONSOLE\r";                              // ...and USB is still heard
+    const size_t before = g_ran.size();
+    consolePump();
+    TEST_ASSERT_TRUE(g_ran.size() > before);
+    TEST_ASSERT_EQUAL_STRING("CONSOLE", g_ran[before].words.c_str());
+    TEST_ASSERT_EQUAL(TRANSPORT_USB_SERIAL, g_ran[before].source);
+}
+
 static void test_an_unstarted_framed_port_is_not_read(void) {
     s1.caps |= CAP_FRAMED;                               // framed but not started
     s1.in = "VERSION\r";
@@ -345,6 +381,7 @@ int main(int, char**) {
     RUN_TEST(test_a_disconnected_console_port_waits_a_framed_port_does_not);
     RUN_TEST(test_a_port_turned_off_by_its_own_command_is_not_read_again);
     RUN_TEST(test_a_source_that_appears_mid_pump_is_still_read);
+    RUN_TEST(test_a_looped_port_never_keeps_the_pump);
     RUN_TEST(test_an_unstarted_framed_port_is_not_read);
     RUN_TEST(test_is_source_follows_the_configuration);
     RUN_TEST(test_import_command_and_payload_in_one_read);

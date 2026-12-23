@@ -5,21 +5,24 @@
 
 Wiring: jumpers 15<->16 (Serial1 RX/TX) and 17<->18 (Serial2 RX/TX).
 
-No command shows bytes arriving on a port, so the loopback proof is this: a
-port looped back on itself and used as the console reads its own output as
-commands and answers forever, loop() never leaves it, and the watchdog resets
-the board (#716). A CSV output on the port sends the first bytes once in RUN.
+No command shows bytes arriving on a port. Before #716 a looped port used as
+the console reset the board, which proved the loopback; since the fix it only
+talks to itself while loop() keeps running, so steps 4-5 now check that the
+board survives a looped console (USB keeps answering), not that 15/16 and
+17/18 carry data (benched in #595; a real proof is #737). A CSV output on the port sends the first
+bytes once in RUN.
 
-A saved console secondary of SERIAL1 with 15<->16 jumpered loops at every
-boot (the banner is the first byte), so every boot here first moves the
-secondary to NONE in RAM, and the restore at the end puts the saved one back.
+Every boot here first moves the console secondary to NONE in RAM (before
+#716 a saved SERIAL1 secondary with 15<->16 jumpered reset at every boot),
+and the restore at the end puts the saved one back.
 
   1. boot: note the console secondary, move it to NONE; no reset for 12 s
   2. SYSTEM PINS: Serial1 on 15/16
   3. BUS SERIAL 2 ENABLE says RX=17, TX=18; USB console still answers;
      SYSTEM PINS: Serial2 on 17/18; 21 not claimed by Wire or serial
-  4. Serial2 loop: console secondary SERIAL2 + CSV on SERIAL2, RUN -> reset
-  5. Serial1 loop: console secondary SERIAL1 + CSV on SERIAL1, RUN -> reset
+  4. Serial2 loop: console secondary SERIAL2 + CSV on SERIAL2, RUN -> no
+     reset for 15 s, USB answers VERSION throughout
+  5. Serial1 loop: the same on SERIAL1
   6. BUS I2C 0 takes effect at boot: back up the config to bench_backups/
      (with the saved console secondary), BUS I2C 0, SAVE, reset; SYSTEM PINS:
      Wire on 8/9 beside Serial1 on 15/16; BUS I2C says it is up
@@ -94,12 +97,18 @@ def pins():
             for m in re.finditer(r"Pin\s+(\d+):\s+.*?\s+-\s+(.+)", cmd("SYSTEM PINS", 2))}
 
 
-def loop_resets(port):
+def loop_survives(port):
     r = cmd(f"CONSOLE TRANSPORT {port} SECONDARY") + cmd(f"OUTPUT ADD CSV {port}")
     check(f"console secondary + CSV on {port} accepted", "ERROR" not in r, r)
     s.write(b"RUN\r\n")
-    out = read_for(15, b"task_wdt")
-    check(f"{port} loopback: the console reads its own output, watchdog resets", "task_wdt" in out, out[-300:])
+    out, answered = "", 0
+    for _ in range(7):                  # ~15 s
+        o = cmd("VERSION", 2)
+        out += o
+        answered += "Firmware" in o
+    reset = "task_wdt" in out or "Rebooting" in out
+    check(f"{port} looped as the console: no reset, USB answered {answered}/7 (#716)",
+          not reset and answered == 7, out[-300:])
 
 
 # 1. boot and escape
@@ -124,11 +133,11 @@ check("SYSTEM PINS: 21 not claimed by Wire or serial",
 print("      claims: " + ", ".join(f"{k}={p[k]}" for k in sorted(p) if not 26 <= k <= 37))
 
 # 4. Serial2 loop
-loop_resets("SERIAL2")
+loop_survives("SERIAL2")
 
 # 5. Serial1 loop
 boot()
-loop_resets("SERIAL1")
+loop_survives("SERIAL1")
 
 # 6. Wire beside Serial1, after a SAVE + reset
 boot()

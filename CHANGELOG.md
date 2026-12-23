@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - An input whose saved sensor isn't in the firmware (renamed, removed or not built in) no longer has its alarm rules judged on a reading of 0 it never took: its rules wait as for a failed sensor, `LIST INPUTS`, `INFO` and `RULE LIST` show `---` instead of 0, and loading the configuration names the input
+- A console port that receives its own output (TX wired to RX, a device that echoes, two consoles wired together) no longer stops the board until the watchdog resets it, which repeated at every boot when that port was the saved console; the port now talks to itself while everything else keeps running, and `CONSOLE TRANSPORT NONE SECONDARY` turns it off
 
 ## [0.18.0-beta] - 2026-12-07
 
