@@ -1030,14 +1030,6 @@ BUS CAN CAN2 INPUT ENABLE          # import what is already on the bus
 SAVE
 ```
 
-**One bus for CAN input and OBD:**
-```
-BUS CAN CAN1 ENABLE
-BUS CAN CAN1 INPUT ENABLE
-OUTPUT ADD OBD CAN1                # both share CAN1; the bus manager reads it once
-SAVE
-```
-
 **Change a running bus's rate (it restarts, no reboot):**
 ```
 BUS CAN CAN2 BAUDRATE 250000

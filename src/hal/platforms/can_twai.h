@@ -61,7 +61,8 @@ inline bool write(uint32_t id, const uint8_t* data, uint8_t len, bool extended, 
     // ESP32 only supports a single CAN bus
     if (bus != 0) return false;
 
-    CanFrame frame;
+    // Zeroed: the driver also acts on rtr, ss (single shot), self and dlc_non_comp (#750)
+    CanFrame frame = {};
     frame.identifier = id;
     frame.extd = extended ? 1 : 0;
     if (len > 8) len = 8;

@@ -199,9 +199,9 @@ BUS CAN POLL 200
 BUS CAN
 ```
 
-Changes apply at once; `SAVE` keeps them. CAN input and the OBD output can
-also share one bus: the bus manager reads it once and hands OBD-II requests
-(`0x7DF`/`0x7E0`) to the OBD output and everything else to CAN input.
+Changes apply at once; `SAVE` keeps them. Each bus does one job: the OBD
+output is refused on the bus CAN input reads (see
+[Car network and gauge network](#car-network-and-gauge-network)).
 
 ---
 
@@ -693,9 +693,8 @@ SCAN CAN 10000
 
 ### CAN Input and Output on Different Buses
 
-CAN input and the OBD output can share one bus. Use two when they need
-different rates, or when the car's bus must stay listen-only (the OBD
-output transmits, so it is refused on a `LISTEN` bus):
+CAN input and the OBD output need a bus each: the firmware refuses both on
+one bus. Each has its own rate, and the car's bus can stay listen-only:
 
 ```bash
 # Input listens on the car's bus (CAN1), OBD answers a dash on CAN2

@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New Engine RPM and Fuel Pressure inputs are shown on the display like every other input; before, they were hidden until `SET <pin> DISPLAY ENABLE`
 
 ### Fixed
+- ESP32-S3: OBD-II PIDs whose reply takes several CAN frames (boost 0x70, EGT 0x78/0x79, run time 0x7F) read reliably; before, more than a third of those replies could be lost, because some CAN frames were sent with the wrong type
 - `SYSTEM DIAG INPUTS` no longer reports a BME280 as an open thermocouple: it says whether the I2C bus is selected and the chip answers, and names I2C and CAN inputs by their label (`I2C:0`, not `240`)
 - An input whose saved sensor isn't in the firmware (renamed, removed or not built in) no longer has its alarm rules judged on a reading of 0 it never took: its rules wait as for a failed sensor, `LIST INPUTS`, `INFO` and `RULE LIST` show `---` instead of 0, and loading the configuration names the input
 - A sensor is refused on a pin it can't use, in `SET` and `JSON IMPORT`: an analog sensor (thermistor, pressure sender, linear sensor, battery divider) on a pin that can't read analog, a thermocouple, RPM or speed sensor or float switch on an `I2C` slot or a Teensy 3.6 analog-only pin, a BME280 on a physical pin; before, any pin was accepted, and an analog sensor read a floating value (on the ESP32-S3, the ADC2 pins 11-20); an input saved that way still loads and is named at boot: a BME280 keeps reading, the others aren't read and show `---`

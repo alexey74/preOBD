@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Heap, loop stack and longest loop pass on the ESP32-S3 (#741, #721 item 6).
 
-    on the Pi:   python3 esp32_resources.py PORT [SECONDS] [--ble]
+    on the Pi:   python3 esp32_resources.py PORT [SECONDS] [--ble] [--cmd "OUTPUT ADD ..."]...
 
 Opens the console UART (which resets the board), then: figures after boot, after
 SECONDS (default 20) in RUN, and after a SYSTEM DUMP JSON. With --ble it also
 puts the console secondary on ESP32_BT (RAM only), prints "READY FOR BLE", waits
 for SECONDS more in RUN and reads the figures again; start
-tools/bench/esp32_load.py on the Mac when it says so. Ends with a reboot, and
+tools/bench/esp32_load.py on the Mac when it says so. Each --cmd runs in CONFIG
+before that loaded stretch (RAM only), e.g. to add outputs. Ends with a reboot, and
 checks that the configuration dump is what it was at the start.
 
 Wiring: none beyond the console UART. Never SAVEs.
@@ -15,7 +16,12 @@ Wiring: none beyond the console UART. Never SAVEs.
 import json, re, sys, time
 import serial
 
-args = [a for a in sys.argv[1:] if not a.startswith("--")]
+args, extra, rest = [], [], iter(sys.argv[1:])
+for a in rest:
+    if a == "--cmd":
+        extra.append(next(rest))
+    elif a != "--ble":
+        args.append(a)
 port, secs = args[0], float(args[1]) if len(args) > 1 else 20
 s = serial.Serial()
 s.port, s.baudrate, s.timeout = port, 115200, 0.05
@@ -39,7 +45,8 @@ def cmd(c, quiet=0.4, limit=15):
 
 
 def figures(label):
-    st, v = cmd("SYSTEM STATUS"), cmd("VERSION")
+    # The time limit is for a CSV output on this port, which never goes quiet
+    st, v = cmd("SYSTEM STATUS", limit=2), cmd("VERSION", limit=2)
     for pat, text in ((r"Longest loop pass:.*", st), (r"RAM:.*", v), (r"Last reset:.*", v)):
         m = re.search(pat, text)
         print(f"{label:10} {m.group(0).strip() if m else 'MISSING ' + pat}", flush=True)
@@ -49,6 +56,7 @@ def dump():
     t = cmd("SYSTEM DUMP JSON", 1.0)
     d = json.loads(t[t.index("{"):t.rindex("}") + 1])
     d.pop("timestamp", None)
+    d["firmware"].pop("timestamp", None)     # seconds since boot
     return d
 
 
@@ -67,14 +75,17 @@ time.sleep(secs)
 figures("RUN idle")
 dump()
 figures("+dump")
-if "--ble" in sys.argv:
+if "--ble" in sys.argv or extra:
     cmd("CONFIG")
-    print(cmd("CONSOLE TRANSPORT ESP32_BT SECONDARY").strip(), flush=True)
+    if "--ble" in sys.argv:
+        extra.append("CONSOLE TRANSPORT ESP32_BT SECONDARY")
+    for c in extra:
+        print(cmd(c).strip(), flush=True)
     cmd("RUN")
     print("READY FOR BLE", flush=True)
     time.sleep(secs)
-    figures("RUN + BLE")
-cmd("CONFIG")
+    figures("RUN loaded")
+cmd("CONFIG", limit=2)
 s.write(b"SYSTEM REBOOT\r\n")
 boot()
 print("config unchanged:", dump() == before)
