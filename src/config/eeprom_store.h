@@ -11,11 +11,12 @@
  *
  * STM32 has no EEPROM. The STM32duino library emulates one in a flash
  * sector, but its EEPROM.put() erases and rewrites that whole sector for
- * every byte (a 128 KB sector on the F405, ~1-2 s each), and every byte read
- * copies the whole emulation buffer out of flash first. So on STM32 the
- * EEPROM object here is a RAM image of the store: loaded from flash on first
- * use, edited by get/put like the real thing, and written back to flash only
- * by commit(): one erase per save instead of one per byte.
+ * every byte, and every byte read copies the whole emulation buffer out of
+ * flash first. So on STM32 the EEPROM object here is a RAM image of the
+ * store: loaded from flash on first use, edited by get/put like the real
+ * thing, and written back to flash only by commit(): one erase per save
+ * instead of one per byte. commit() alternates between two sectors, so a
+ * power cut during a save leaves the previous copy to load (flash_slots.h).
  *
  * Writers wrap a save in an EepromBatch. The outermost batch to close
  * commits, so `SAVE` (inputs + system config) costs one erase, not two.
@@ -66,6 +67,8 @@ private:
     uint8_t image_[EEPROM_TOTAL_BYTES] __attribute__((aligned(4)));
     bool loaded_ = false;
     bool dirty_ = false;
+    int slot_ = -1;          // copy loaded from (0/1), -1 = none valid
+    uint32_t seq_ = 0;       // its save count
 };
 
 extern FlashEeprom EEPROM;

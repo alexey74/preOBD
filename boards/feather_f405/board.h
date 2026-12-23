@@ -18,6 +18,8 @@
 #define PROFILE_HAS_NATIVE_CAN 1     // bxCAN1 (needs external transceiver)
 #define EEPROM_TOTAL_BYTES     4096  // flash-emulated EEPROM (config/eeprom_store.h)
 #define HAS_BUILTIN_SD         1     // microSD slot on SDIO (STM32SD; resolves to SD_PIN=254)
+#define HAS_BUILTIN_OTA_FLASH  1     // 2 MB SPI NOR on SPI3 (D2-D4, CS D7; reserved below): OTA staging
+#define OTA_BOARD_ID           0x01  // ota_layout.h OTA_BOARD_FEATHER_F405; board.ini custom_ota_board_id
 
 // ===== PINS (what the core can't know; buses/pinctrl/board_pins.h, #570) =====
 // Feather pins wired to on-board parts, claimed at boot so every command
@@ -49,6 +51,9 @@
 #define SUPPORTS_ELM327           1
 #define SUPPORTS_CAN_LAYOUTS      1    // PREOBD output: fixed CAN frame layouts for gauges (#612)
 #define SUPPORTS_TEST_MODE        1    // CLI test injection (optional trigger pin lives in the overlay)
+#if defined(OTA_LAYOUT)                // set only by [env:feather_f405_ota] in board.ini, with its link
+#define SUPPORTS_OTA              1    // firmware update through bootloader/ (OTA_PLAN.md)
+#endif
 
 // ===== SIZING =====
 // teensy41 parity, so the RAM gate measures the full feature set.
@@ -79,7 +84,17 @@
 //   TEST_MODE_PIN (trigger)   HOST_NRF_CTS_PIN + HOST_NRF_RTS_PIN (nRF software flow control)
 
 // ===== CONFIG STORE (config/eeprom_store.h) =====
-// The emulated EEPROM lives in the last 128 KB flash sector; board.ini caps
-// the image at 896 KB so the linker never places code there.
+#if defined(OTA_LAYOUT)
+// feather_f405_ota: two 16 KB sectors written alternately, between the
+// bootloader (sectors 0-1) and the app slot (sector 4 on): OTA_PLAN.md §3.1.
+// The app is linked above them (board.ini flash_offset).
+#define EEPROM_FLASH_SECTOR_A  2             // FLASH_SECTOR_2
+#define EEPROM_FLASH_ADDR_A    0x08008000UL
+#define EEPROM_FLASH_SECTOR_B  3             // FLASH_SECTOR_3
+#define EEPROM_FLASH_ADDR_B    0x0800C000UL
+#else
+// feather_f405: the last 128 KB sector, one copy; board.ini caps the image
+// at 896 KB so the linker never places code there.
 #define EEPROM_FLASH_SECTOR    11            // FLASH_SECTOR_11
 #define EEPROM_FLASH_ADDR      0x080E0000UL
+#endif

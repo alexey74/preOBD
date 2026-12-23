@@ -27,6 +27,7 @@
 #include "buses/pinctrl/pin_registry.h"
 #include "transports/sd_manager.h"
 #include "transports/sd_log_file.h"
+#include "transports/ota_update.h"
 #include "outputs/formats/output_sdlog.h"   // sdLogSetSink (#692)
 #include "inputs/input.h"
 #include "inputs/input_manager.h"
@@ -663,6 +664,11 @@ void setup() {
     // (CONFIG). Earlier init (buses, CAN, transports) is not covered, as before.
     watchdogStart();
 
+#if INCLUDE_OTA
+    // Firmware update: report what the bootloader did, resume a transfer (OTA_PLAN.md §6).
+    otaBegin();
+#endif
+
     // Initialize SD card (shared by SD logging and JSON config)
     initSD();
     #if INCLUDE_SD_LOGGING
@@ -820,6 +826,9 @@ void loop() {
 
     transportsUpdate();   // housekeeping for every started transport (the mux pumps frames)
     consolePump();        // then commands from every console source (and a JSON IMPORT's timeout)
+#if INCLUDE_OTA
+    otaLoop();            // confirm a new firmware, copy the update backup (both modes)
+#endif
 
     // Push system status to framed peers (nRF coprocessor). Cheap no-op when
     // the transport is in transparent mode; placed before the CONFIG-mode

@@ -185,6 +185,21 @@
 #  endif
 #endif
 
+// Firmware update (OTA_PLAN.md §6): the board must be able to (an
+// OTA-layout link and bootloader, OTA_LAYOUT) and have the NOR it stages
+// into on board.
+#if SUPPORTS_OTA && defined(HAS_BUILTIN_OTA_FLASH)
+#  ifndef INCLUDE_OTA
+#    define INCLUDE_OTA 1
+#  endif
+#  ifndef OTA_BOARD_ID
+#    error "SUPPORTS_OTA needs OTA_BOARD_ID in board.h (lib/ota_common ota_layout.h OTA_BOARD_*)."
+#  endif
+#  if INCLUDE_OTA && !defined(OTA_LAYOUT)
+#    error "Firmware update needs the bootloader layout: build the board's _ota env (OTA_LAYOUT)."
+#  endif
+#endif
+
 // CAN layouts (PREOBD output, #612): frames of our own on a gauge network.
 // Needs the CAN stack; the mega2560 omits the capability (near-PROGMEM).
 #if SUPPORTS_CAN_LAYOUTS && INCLUDE_CAN

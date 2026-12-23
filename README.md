@@ -46,6 +46,7 @@ Feather STM32F405, ESP32-S3 or Arduino Mega and is configured by typing commands
 - Logs to an SD card or the serial port
 - Sounds alarms and switches 12V relays (cooling fans, pumps, warning lights)
 - Can also be configured and monitored from a browser over Bluetooth, with the [Web Bluetooth page](https://preobd.github.io/preOBD/)
+- On the Feather STM32F405, can take firmware updates through its own bootloader (a second build, `feather_f405_ota`): checked before they install, rolled back with their configuration if they don't start ([how](docs/reference/SERIAL_COMMANDS.md#firmware-update-feather-stm32f405))
 
 **What it doesn't do:**
 - Engine control (monitoring only; relay outputs are auxiliary)

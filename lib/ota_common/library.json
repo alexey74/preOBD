@@ -1,0 +1,11 @@
+{
+  "name": "ota_common",
+  "version": "0.1.0",
+  "description": "preOBD STM32 OTA core shared by the bootloader and the app: image format (MCUboot header + TLVs), journal, install/rollback state machine. Plain C, no Arduino, no HAL: flash access goes through ota_flash_t so it also builds natively for the power-cut simulator (OTA_PLAN.md §5).",
+  "frameworks": "*",
+  "platforms": "*",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

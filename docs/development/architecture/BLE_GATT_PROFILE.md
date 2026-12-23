@@ -424,6 +424,14 @@ Total:  16 bytes
 
 **Characteristics:** OTA Control (`...0040`) + OTA Data (`...0041`)
 
+> **Status: not built, and being replaced.** The main-MCU update now exists for
+> the Feather STM32F405 over USB: the board stages `firmware.ota` into its own
+> SPI flash (`SYSTEM UPDATE DATA`), and its bootloader installs it on
+> `SYSTEM UPDATE INSTALL CONFIRM`, with a rollback if the new firmware doesn't
+> confirm itself. The BLE path will carry the same `firmware.ota` through the
+> nRF, and its byte formats will replace the ones below (which no client or
+> firmware ever implemented) when it is built.
+
 OTA follows a simple session-based protocol:
 
 1. **Client → OTA Control (Write):** Start OTA session

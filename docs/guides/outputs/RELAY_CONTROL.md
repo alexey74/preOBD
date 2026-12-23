@@ -147,6 +147,7 @@ that pin for it. Move the relay (or the other function) to a free pin.
 | ESP32-S3 | 19, 20 | USB |
 | ESP32-S3 | 26–32 (and 33–37 with octal PSRAM) | Flash and PSRAM |
 | Feather STM32F405 | PA13, PA14, PA15, PB3, PB4 (chip pin names) | JTAG/SWD: pulled or driven at reset |
+| Feather STM32F405 | 13 | The on-board LED; in the `feather_f405_ota` build the bootloader blinks it when it finds no firmware to start |
 | Teensy | 13 | The on-board LED, and SPI SCK |
 
 On Teensy 4.x the remaining pins reset to an input with a weak *keeper* that

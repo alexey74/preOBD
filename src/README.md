@@ -19,7 +19,8 @@ outputs/      DESTINATIONS  table/      the output coordinator
    │                        annunciator/ built-in: buzzer, RGB LED
    │
 transports/   CARRY         what carries an output's or the console's bytes:
-   │                        framed nRF link, ESP32 Bluetooth, serial stream, SD mount + log files
+   │                        framed nRF link, ESP32 Bluetooth, serial stream, SD mount + log files;
+   │                        and a firmware update into the staging flash (ota_update, STM32)
    │
 buses/        SHARE         I2C, SPI, CAN, UARTs, each started once for everyone who
    │                        needs it; which buses the config needs; pin ownership (pinctrl/)

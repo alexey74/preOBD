@@ -1460,6 +1460,52 @@ SYSTEM RESET CONFIG CONFIRM                    # Also keeps I2C/SPI/CAN buses an
 
 ---
 
+### Firmware Update (Feather STM32F405)
+
+Stage a new firmware while preOBD keeps running, then install it. Only in the
+`feather_f405_ota` build, behind its bootloader ([Feather notes](../getting-started/CHOOSING_HARDWARE.md#feather-stm32f405-notes));
+the plain `feather_f405` build has no `SYSTEM UPDATE`.
+
+```bash
+SYSTEM UPDATE STATUS                    # What runs, what's staged, the backup, the last result
+SYSTEM UPDATE DATA <offset> <base64>    # Stage firmware.ota, a piece at a time (a tool sends these)
+SYSTEM UPDATE ABORT                     # Drop a transfer or a staged firmware
+SYSTEM UPDATE INSTALL                   # CONFIG mode: says what installing does
+SYSTEM UPDATE INSTALL CONFIRM           # CONFIG mode: install the staged firmware (restarts)
+```
+
+Every `feather_f405_ota` build writes `firmware.ota` beside `firmware.bin`. `tools/bench/ota_usb.py`
+sends it over the USB port, follows the board's replies, and can install it:
+```bash
+python3 tools/bench/ota_usb.py /dev/ttyACM0 update .pio/build/feather_f405_ota/firmware.ota
+```
+Each `DATA` line answers `UPDATE OK next=<offset>`, `UPDATE DONE` or `UPDATE
+ERROR <reason> next=<offset>`; `next` is where to carry on, so a transfer cut
+by a reset or a dropped cable resumes instead of starting over.
+
+**What is checked, and when:**
+- Before anything is written: that the file is for this board and fits.
+- When the last byte is in: the whole image's SHA-256. A corrupt transfer is
+  dropped (`UPDATE ERROR BAD_IMAGE`).
+- Then, in the background, preOBD copies the firmware it is running to the
+  backup slot; `STATUS` says `Backup: ready` when an install can start.
+- A staged firmware installs only on `INSTALL CONFIRM`: a reset or a crash
+  never installs it.
+
+**Installing** restarts into the bootloader, which writes the new firmware
+(about 20 s for a 390 KB image) and starts it. **Outputs and relays are off
+for that time**, including a cooling-fan relay. The new firmware confirms
+itself after 30 s up, in one go: **leave it running for 30 s after
+installing**, since switching off, on and cranking count as three starts. If it doesn't (it crashes, hangs or is reset first)
+within three starts, the bootloader restores the previous firmware and the
+configuration it had, and the next `STATUS` (and the boot log) says
+`ROLLED_BACK (NOT_CONFIRMED)`. Your configuration carries over an install
+unchanged; the new firmware may convert it, as after any upload.
+
+A USB upload (`pio run -e feather_f405_ota -t upload`) always wins: the
+bootloader starts whatever valid firmware is in place and never "restores"
+over it.
+
 ## Mode Commands
 
 Switch between configuration and run modes.

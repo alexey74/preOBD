@@ -38,6 +38,7 @@
 #include "../outputs/table/output_base.h"
 #include "../outputs/formats/output_sdlog.h"
 #include "../transports/sd_status_json.h"
+#include "../transports/ota_update.h"       // SYSTEM UPDATE (OTA_PLAN.md §6)
 #include "../outputs/formats/output_format.h"   // sdLogFormatName
 #include "../outputs/formats/obd_query.h"
 #include "../outputs/display/display_manager.h"
@@ -1337,6 +1338,58 @@ static FLASHMEM int system_diag(int argc, const char* const* argv, int /*tokenIn
     return 0;
 }
 
+#if INCLUDE_OTA
+// SYSTEM UPDATE: main-MCU firmware update (OTA_PLAN.md §6).
+//   STATUS                     state, running/staged images, backup
+//   DATA <offset> <base64>     USB staging: firmware.ota bytes at <offset>
+//   ABORT                      drop a transfer or a staged image
+//   INSTALL [CONFIRM]          CONFIG mode: install the staged image (resets)
+// STATUS, DATA and ABORT work in RUN mode too: staging never touches what runs.
+static FLASHMEM int system_update(int argc, const char* const* argv, int /*tokenIndex*/) {
+    if (argc == 3 && streq_P(argv[2], PSTR("STATUS"))) {
+        otaPrintStatus(msg.control);
+        return 0;
+    }
+    if (argc == 5 && streq_P(argv[2], PSTR("DATA"))) {
+        char* end = nullptr;
+        const unsigned long off = strtoul(argv[3], &end, 10);
+        if (!end || *end || argv[3][0] == '-') {
+            msg.control.println(FTXT("UPDATE ERROR BAD_OFFSET next=0"));
+            return 1;
+        }
+        return otaDataBase64((uint32_t)off, argv[4], msg.control) ? 0 : 1;
+    }
+    if (argc == 3 && streq_P(argv[2], PSTR("ABORT"))) {
+        return otaAbort(msg.control) ? 0 : 1;
+    }
+    if ((argc == 3 || argc == 4) && streq_P(argv[2], PSTR("INSTALL"))) {
+        if (getCurrentMode() != MODE_CONFIG) {
+            msg.control.println(FTXT("ERROR: SYSTEM UPDATE INSTALL runs in CONFIG mode only"));
+            return 1;
+        }
+        if (argc == 3) {
+            msg.control.println(FTXT("Installing restarts the board. Outputs and relays (a fan relay too) stay off"));
+            msg.control.println(FTXT("until the new firmware runs: typically 10-20 s, up to about 35 s, and longer"));
+            msg.control.println(FTXT("if the new firmware fails and is rolled back."));
+            msg.control.println(FTXT("Run SYSTEM UPDATE INSTALL CONFIRM to go ahead."));
+            return 0;
+        }
+        if (!streq_P(argv[3], PSTR("CONFIRM"))) {
+            msg.control.println(FTXT("ERROR: Usage: SYSTEM UPDATE INSTALL [CONFIRM]"));
+            return 1;
+        }
+        if (!otaRequestInstall(msg.control)) return 1;
+        transportsFlushFramed();   // the reply may still be queued (#635)
+        if (TransportInterface* t = consoleActiveSource()) t->flush();
+        delay(100);
+        platformReboot();
+        return 0;
+    }
+    msg.control.println(FTXT("ERROR: Usage: SYSTEM UPDATE STATUS | DATA <offset> <base64> | ABORT | INSTALL [CONFIRM]"));
+    return 1;
+}
+#endif
+
 // SYSTEM subcommand tokens (PROGMEM)
 static const char PSTR_SYS_STATUS[] PROGMEM = "STATUS";
 static const char PSTR_SYS_PINS[] PROGMEM = "PINS";
@@ -1347,6 +1400,9 @@ static const char PSTR_SYS_SEA_LEVEL[] PROGMEM = "SEA_LEVEL";
 static const char PSTR_SYS_UNITS[] PROGMEM = "UNITS";
 static const char PSTR_SYS_REBOOT[] PROGMEM = "REBOOT";
 static const char PSTR_SYS_RESET[] PROGMEM = "RESET";
+#if INCLUDE_OTA
+static const char PSTR_SYS_UPDATE[] PROGMEM = "UPDATE";
+#endif
 
 // Each help block is printed verbatim by printSubcommandTable, so it bakes in
 // the "SYSTEM <leaf>" prefix and lists every supported sub-form.
@@ -1389,6 +1445,13 @@ static const char PSTR_HELP_SYS_REBOOT[] PROGMEM =
 static const char PSTR_HELP_SYS_RESET[] PROGMEM =
     "  SYSTEM RESET CONFIRM          Factory reset (erase config + reboot)\n"
     "  SYSTEM RESET CONFIG CONFIRM   Erase config, keep buses/serial/display";
+#if INCLUDE_OTA
+static const char PSTR_HELP_SYS_UPDATE[] PROGMEM =
+    "  SYSTEM UPDATE STATUS          Firmware update: state, running and staged firmware\n"
+    "  SYSTEM UPDATE DATA <offset> <base64>  Stage firmware.ota over this port (tools/bench/ota_usb.py)\n"
+    "  SYSTEM UPDATE ABORT           Drop a transfer or a staged firmware\n"
+    "  SYSTEM UPDATE INSTALL CONFIRM Install the staged firmware (CONFIG mode; restarts, outputs off meanwhile)";
+#endif
 
 // runModeAllowed: STATUS / PINS / DUMP / DIAG / SD are read-only and useful in RUN mode.
 // SEA_LEVEL / UNITS mutate persistent config; REBOOT / RESET are
@@ -1403,6 +1466,10 @@ static const Subcommand SYSTEM_SUBCOMMANDS[] PROGMEM = {
     { PSTR_SYS_UNITS,     system_units,     false, PSTR_HELP_SYS_UNITS     },
     { PSTR_SYS_REBOOT,    system_reboot,    false, PSTR_HELP_SYS_REBOOT    },
     { PSTR_SYS_RESET,     system_reset,     false, PSTR_HELP_SYS_RESET     },
+#if INCLUDE_OTA
+    // RUN-allowed for STATUS/DATA/ABORT; INSTALL checks CONFIG mode itself.
+    { PSTR_SYS_UPDATE,    system_update,    true,  PSTR_HELP_SYS_UPDATE    },
+#endif
 };
 static const uint8_t NUM_SYSTEM_SUBCOMMANDS = sizeof(SYSTEM_SUBCOMMANDS) / sizeof(Subcommand);
 

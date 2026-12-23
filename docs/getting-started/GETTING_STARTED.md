@@ -68,6 +68,10 @@ pio run -e mega2560 -t upload      # Arduino Mega 2560
 pio run -e esp32s3dev -t upload    # ESP32-S3
 ```
 
+**Feather STM32F405:** `pio run -e feather_f405 -t upload`; the first upload
+needs a jumper, and firmware updates without a computer need a second build
+(see the [Feather notes](CHOOSING_HARDWARE.md#feather-stm32f405-notes)).
+
 The first build takes a few minutes. It ends with `SUCCESS` when the firmware is
 on the board.
 

@@ -46,10 +46,35 @@ The Mega is fine for a simple dash of up to 8 sensors on 5V senders.
 The Adafruit Feather STM32F405 Express runs every feature. Things that differ
 from the Teensy:
 
-- **Uploading is over USB DFU** (`pio run -e feather_f405 -t upload`). The
-  first time, preOBD isn't on the board yet: fit a jumper from **B0** to
-  **3.3V**, press reset, upload, then remove the jumper. After that, uploads
-  reboot the board into DFU on their own.
+- **Uploading is over USB DFU**: `pio run -e feather_f405 -t upload`. The
+  very first time, nothing on the board answers yet: fit a jumper from
+  **B0** to **3.3V**, press reset, upload, then remove the jumper. After
+  that, uploads reboot the board into DFU on their own.
+- **Firmware updates without a computer are optional:** they need a second
+  build, `feather_f405_ota`, which runs behind preOBD's own small bootloader.
+  Over USB it already stages an update with `SYSTEM UPDATE`
+  ([commands](../reference/SERIAL_COMMANDS.md#firmware-update-feather-stm32f405));
+  over BLE through the nRF52840 is on its way. The new firmware is checked
+  before it's installed and gets three starts to prove itself; otherwise the
+  previous firmware and its configuration come back on their own. To switch,
+  put the bootloader on once, then the firmware:
+  ```bash
+  cd bootloader && pio run -t upload && cd ..   # once per board
+  pio run -e feather_f405_ota -t upload         # the firmware, as often as you like
+  ```
+  - **The configuration starts from defaults** when a board moves between
+    `feather_f405` and `feather_f405_ota`: they keep it in different places.
+    Save it first with `SYSTEM DUMP JSON` and load it back with `JSON IMPORT`.
+  - **Between the two uploads the board has no firmware to start.** The
+    bootloader blinks the red LED (D13) three times, three rounds, then waits
+    in USB DFU for the firmware upload. A board that ran `feather_f405_ota`
+    before restores that firmware instead (about 20 s), and the upload still
+    works.
+  - **While an update installs (about 20 s), outputs and relays are off**, a
+    cooling-fan relay too: install with the engine off, or wire the fan on a
+    normally-closed contact.
+  - **Back to the plain build:** `pio run -e feather_f405 -t upload`. It
+    replaces the bootloader.
 - **CAN needs an external transceiver** (SN65HVD230) on **D9 (RX) / D10 (TX)**.
 - **The microSD slot is built in** and uses the fast SDIO bus, not SPI.
 - **The on-board NeoPixel is the status LED**, so there's nothing to wire for it.
@@ -66,10 +91,15 @@ from the Teensy:
 
 This matters more than anything else when wiring:
 
-- **3.3V boards (Teensy, ESP32, Feather) are not 5V tolerant.** Putting 5V on an input pin
-  damages it. Many automotive sensors output up to 4.5V or 5V — use a voltage
-  divider ([how](../guides/sensor-types/PRESSURE_SENSOR_GUIDE.md)), and power
-  resistive senders' bias resistors from 3.3V.
+- **Teensy 4.x/3.6 and ESP32 are not 5V tolerant.** Putting 5V on any of their pins
+  damages it.
+- **The Feather STM32F405 is 3.3V logic, but most of its pins take 5V as digital
+  inputs** (an RPM or speed pulse, a button). Not A0 and A1 (3.3V only), and
+  **no pin while it reads an analog sensor**: that is how preOBD uses A0–A5.
+- **So on every 3.3V board, analog sensors stay under 3.3V.** Many automotive
+  sensors output up to 4.5V or 5V — use a voltage divider
+  ([how](../guides/sensor-types/PRESSURE_SENSOR_GUIDE.md)), and power resistive
+  senders' bias resistors from 3.3V.
 - **Anything connected to 12V** — battery voltage, the alternator W terminal,
   hall-effect speed sensors — needs a divider or protection circuit on *every*
   board. Each sensor guide shows the circuit.

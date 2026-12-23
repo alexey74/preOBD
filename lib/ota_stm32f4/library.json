@@ -1,0 +1,9 @@
+{
+  "name": "ota_stm32f4",
+  "version": "0.1.0",
+  "description": "preOBD STM32F4 OTA hardware shared by the bootloader and the app: the SPI3 NOR bus (PB3/PB4/PB5, CS PA15) at register level, for lib/ota_common's ota_nor (OTA_PLAN.md §3.2).",
+  "frameworks": "*",
+  "platforms": "ststm32",
+  "dependencies": [ { "name": "ota_common" } ],
+  "build": { "srcDir": "src", "includeDir": "src" }
+}
