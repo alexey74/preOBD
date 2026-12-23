@@ -74,7 +74,7 @@ STUB_READ(readThermistorSteinhart) STUB_READ(readThermistorLookup) STUB_READ(rea
 STUB_READ(readLinearSensor)     STUB_READ(readPressureTable)
 STUB_READ(readPressureTableDescending) STUB_READ(readPressurePolynomial)
 STUB_READ(readVoltageDivider)   STUB_READ(readLevelTable)
-STUB_READ(readDigitalFloatSwitch) STUB_READ(readHallSpeed)
+STUB_READ(readFloatSwitchNO) STUB_READ(readFloatSwitchNC) STUB_READ(readHallSpeed)
 STUB_READ(readWPhaseRPM)        STUB_READ(readBME280Temp)
 STUB_READ(readBME280Pressure)   STUB_READ(readBME280Humidity)
 STUB_READ(readBME280Elevation)

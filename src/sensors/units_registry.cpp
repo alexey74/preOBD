@@ -95,6 +95,8 @@ static const char PSTR_LPH_SYMBOL[] PROGMEM = "L/h";
 static const char PSTR_GAL_PER_HOUR[] PROGMEM = "GAL_PER_HOUR";
 static const char PSTR_GPH[] PROGMEM = "GPH";
 static const char PSTR_GPH_SYMBOL[] PROGMEM = "gal/h";
+static const char PSTR_STATE[] PROGMEM = "STATE";
+static const char PSTR_STATE_SYMBOL[] PROGMEM = "";
 
 /**
  * UNITS_REGISTRY - Complete unit definitions
@@ -352,6 +354,19 @@ const PROGMEM UnitsInfo UNITS_REGISTRY[] = {
         .conversionOffset = 0.0,
         .nameHash = 0x8D7C,
         .aliasHash = 0xEB84
+    },
+    // Index 22: STATE (base unit for DIGITAL: a float switch's 0/1, #729).
+    // 1 = level OK, 0 = level low. No symbol: CSV, SD and the CLI show a bare
+    // 0/1, the LCD/OLED show OK/LOW, and JSON exports the name instead.
+    {
+        .name = PSTR_STATE,
+        .alias = PSTR_STATE,
+        .symbol = PSTR_STATE_SYMBOL,
+        .measurementType = MEASURE_DIGITAL,
+        .conversionFactor = 1.0,
+        .conversionOffset = 0.0,
+        .nameHash = 0x2166,  // djb2_hash("STATE")
+        .aliasHash = 0x2166  // same as name
     }
 };
 
@@ -366,6 +381,14 @@ const char* getUnitStringByIndex(uint8_t unitsIndex) {
 
     const UnitsInfo* info = &UNITS_REGISTRY[unitsIndex];
     return (const char*)pgm_read_ptr(&info->symbol);
+}
+
+const char* getUnitLabelByIndex(uint8_t unitsIndex) {
+    const char* sym = getUnitStringByIndex(unitsIndex);
+    if (unitsIndex < NUM_UNITS && pgm_read_byte(sym) == '\0') {
+        return (const char*)pgm_read_ptr(&UNITS_REGISTRY[unitsIndex].name);
+    }
+    return sym;
 }
 
 const char* getBaseUnitStringByIndex(uint8_t unitsIndex) {

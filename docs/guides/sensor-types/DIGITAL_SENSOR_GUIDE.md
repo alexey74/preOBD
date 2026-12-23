@@ -15,9 +15,11 @@ preOBD supports digital (on/off) sensors for monitoring fluid levels, door switc
 ### Coolant Level Float Switch
 
 ```
-SET 7 COOLANT_LEVEL FLOAT_SWITCH
+SET 7 COOLANT_LEVEL FLOAT_SWITCH_NO     # or FLOAT_SWITCH_NC, see below
 SAVE
 ```
+
+`SET 7 APPLICATION COOLANT_LEVEL` picks `FLOAT_SWITCH_NO`.
 
 ---
 
@@ -25,31 +27,43 @@ SAVE
 
 | Sensor ID | Description |
 |-----------|-------------|
-| `FLOAT_SWITCH` | Magnetic or mechanical float switch |
+| `FLOAT_SWITCH_NO` | Float switch, normally open: closes on low level (default) |
+| `FLOAT_SWITCH_NC` | Float switch, normally closed: opens on low level (fail-safe) |
+
+Both read **1** when the level is OK and **0** when it is low, so alarms, logs
+and CAN outputs are the same whichever switch you fit.
 
 ---
 
 ## Float Switch Types
 
-### Normally Closed (NC)
+"Normally" means at the normal (OK) fluid level.
 
-- Circuit is **closed** when float is down (low level)
-- Circuit **opens** when float rises (normal level)
-- **Fail-safe:** If wire breaks, alarm triggers
+### Normally Open (NO): `FLOAT_SWITCH_NO`
 
-### Normally Open (NO)
+- Circuit is **open** at normal level
+- Circuit **closes** when the level drops
+- The usual warning-lamp sender: closing to ground is what lit the lamp
+- **Not fail-safe:** an open circuit (no switch, broken wire, corroded
+  connector) reads as level **OK**, so the alarm can never sound
 
-- Circuit is **open** when float is down (low level)
-- Circuit **closes** when float rises (normal level)
-- Not fail-safe: broken wire looks like low level
+### Normally Closed (NC): `FLOAT_SWITCH_NC`
 
-**Recommendation:** Use NC (Normally Closed) switches for safety-critical applications like coolant level.
+- Circuit is **closed** at normal level
+- Circuit **opens** when the level drops
+- **Fail-safe:** an open circuit reads as level **low**, so a broken wire
+  sounds the alarm
+
+**Recommendation:** use an NC switch with `FLOAT_SWITCH_NC` where a missed
+low level would do damage, such as coolant. Many stem-type reed float switches
+change between NO and NC by turning the float over on its stem; check the
+switch with a multimeter after flipping it.
 
 ---
 
 ## Wiring
 
-### Normally Closed Float Switch (Recommended)
+### Float Switch to Ground (NO or NC)
 
 ```
 MCU Pin 7 ─────────────── Float Switch Terminal 1
@@ -57,22 +71,27 @@ MCU Pin 7 ─────────────── Float Switch Terminal 1
                           Float Switch Terminal 2 ─── GND
 ```
 
-The microcontroller's internal pull-up resistor is used. When the float rises (normal level), the switch opens and the pin reads HIGH.
+The microcontroller's internal pull-up resistor is used: an open switch reads
+HIGH, a closed one LOW. The sensor you pick says which of those means level
+OK: open for `FLOAT_SWITCH_NO`, closed for `FLOAT_SWITCH_NC`.
 
 ### External Pull-Up (More Reliable)
 
 ```
-+5V ──[10kΩ]──┬── MCU Pin 7
+VCC ──[10kΩ]──┬── MCU Pin 7
               │
               └── Float Switch ── GND
 ```
 
 Using an external 10kΩ pull-up provides more reliable operation in noisy environments.
 
+**VCC is the board's logic supply:** 3.3V on a Teensy, Feather F405 or ESP32-S3,
+5V only on a Mega. Pulling a 3.3V board's pin up to 5V can damage it.
+
 ### With Noise Filtering
 
 ```
-+5V ──[10kΩ]──┬── MCU Pin 7
+VCC ──[10kΩ]──┬── MCU Pin 7
               │
            [100nF]
               │
@@ -88,18 +107,18 @@ The 100nF capacitor filters electrical noise from the engine bay.
 ### Example 1: Basic Coolant Level
 
 ```
-SET 7 COOLANT_LEVEL FLOAT_SWITCH
+SET 7 COOLANT_LEVEL FLOAT_SWITCH_NC
 SAVE
 ```
 
 ### Example 2: Multiple Level Sensors
 
 ```
-SET 7 COOLANT_LEVEL FLOAT_SWITCH
+SET 7 COOLANT_LEVEL FLOAT_SWITCH_NC
 SET 7 ABBR COOL
 
-SET 8 COOLANT_LEVEL FLOAT_SWITCH
-SET 8 ABBR FUEL
+SET 8 OIL_LEVEL FLOAT_SWITCH_NO
+SET 8 ABBR OIL
 
 SAVE
 ```
@@ -110,14 +129,17 @@ SAVE
 
 ### Display Output
 
-A float switch reads **1** when the level is OK and **0** when it is low.
-`LIST INPUTS` and the LCD both show the number.
+A float switch reads **1** when the level is OK and **0** when it is low. Its
+unit is `STATE`, which has no symbol.
+
+- The LCD and OLED show **OK** or **LOW**.
+- `LIST INPUTS`, serial CSV, the SD log and CAN outputs show the number, 1 or 0.
 
 ### Alarm Behavior
 
-`SET <pin> COOLANT_LEVEL FLOAT_SWITCH` (or `SET <pin> APPLICATION COOLANT_LEVEL`; likewise `OIL_LEVEL`) creates an alarm that
+`SET <pin> COOLANT_LEVEL FLOAT_SWITCH_NO` (or `SET <pin> APPLICATION COOLANT_LEVEL`; likewise `OIL_LEVEL`) creates an alarm that
 sounds when the switch reads **0** (level low), i.e. a floor of 0.5. There is no
-warning tier: a switch is either OK or low. `RULE LIST` shows it as `BELOW 0.5`.
+warning tier: a switch is either OK or low. `RULE LIST` shows it as `BELOW 0.50`.
 
 Configurations saved before this was fixed keep their old rule, which never
 trips; run `RULE RESET <id>` on it, or set the floor yourself:
@@ -135,7 +157,7 @@ SAVE
 
 **For coolant expansion tank:**
 - Brass or stainless steel body (heat resistant)
-- Normally closed (fail-safe)
+- Normally closed (fail-safe, with `FLOAT_SWITCH_NC`)
 - M10 or M12 thread
 - 100°C+ temperature rating
 
@@ -158,19 +180,22 @@ SAVE
 ### Always shows LOW
 
 **Check:**
-1. Wiring connections
-2. Float switch orientation (may be upside down)
-3. Float movement (debris blocking?)
-4. Measure resistance with multimeter:
-   - NC switch should show ~0Ω when float down
-   - NC switch should show open circuit when float up
+1. The sensor matches the switch: `FLOAT_SWITCH_NC` on an NO switch reads
+   LOW at normal level, and the other way round
+2. Wiring connections (with `FLOAT_SWITCH_NC`, an open circuit reads LOW)
+3. Float switch orientation (may be upside down)
+4. Float movement (debris blocking?)
+5. Measure resistance with multimeter at normal level:
+   - NC switch should show ~0Ω
+   - NO switch should show open circuit
 
 ### Always shows OK
 
 **Check:**
-1. Switch is actually connected
+1. Switch is actually connected: with `FLOAT_SWITCH_NO`, nothing connected
+   reads OK
 2. Pin number is correct
-3. Switch is NC (not NO)
+3. The sensor matches the switch (NO or NC)
 4. Float is not stuck up
 
 ### Intermittent/Flickering
@@ -213,22 +238,25 @@ Float switches can be used for:
 - Ground properly to prevent static
 
 ⚠️ **Fail-Safe Design:**
-- Use NC switches for safety-critical applications
+- Use NC switches with `FLOAT_SWITCH_NC` for safety-critical applications
 - A broken wire should trigger alarm, not mask problem
 
 ---
 
 ## Custom Digital Inputs
 
-For other digital sensors (door switches, limit switches, etc.), use the same FLOAT_SWITCH sensor type:
+For other digital sensors (door switches, limit switches, etc.), use the same
+float switch sensors: `FLOAT_SWITCH_NO` reads 1 while the switch is open,
+`FLOAT_SWITCH_NC` while it is closed.
 
 ```
-SET 9 COOLANT_LEVEL FLOAT_SWITCH
+SET 9 COOLANT_LEVEL FLOAT_SWITCH_NO
 SET 9 ABBR DOOR
 SAVE
 ```
 
-The display name can be customized to match your application.
+The display name can be customized to match your application. The LCD and OLED
+still show OK/LOW for it.
 
 ---
 

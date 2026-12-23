@@ -240,7 +240,7 @@ try:
         print(f"=== check 1, limit {lim1} (p{pct:g}): ABOVE, HYST 0", flush=True)
         cmd("CONFIG", 1.5)
         if not sense_added:
-            r = cmd(f"SET {SENSE} COOLANT_LEVEL FLOAT_SWITCH") + cmd(f"SET {SENSE} ALARM OFF")
+            r = cmd(f"SET {SENSE} COOLANT_LEVEL FLOAT_SWITCH_NO") + cmd(f"SET {SENSE} ALARM OFF")
             sense_added.append(SENSE)
             if "ERROR" in r:
                 sys.exit(r)

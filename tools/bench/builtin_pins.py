@@ -13,7 +13,7 @@ under a STAGE build that has no buzzer or button (wiring.ini untouched):
     PLATFORMIO_BUILD_FLAGS="-UBUZZER_PIN -UUSER_BUTTON_PIN" pio run -e teensy40 -t upload
 
   stage    reboot, snapshot SYSTEM DUMP JSON (the saved config) to
-           ~/.preobd/builtin_pins_baseline.json, store FLOAT_SWITCH inputs on
+           ~/.preobd/builtin_pins_baseline.json, store FLOAT_SWITCH_NO inputs on
            the buzzer (5) and button (4) pins, SAVE. Then flash the normal build.
   check    on the build under test: both pins held by the inputs, TEST OUTPUT
            skips the buzzer, both switches read their own pull-up (1.00; before
@@ -184,7 +184,7 @@ if mode == "stage":
         json.dump(base, f)
     print(f"baseline saved to {SNAP}")
     for pin, app in ((BUZZER, "COOLANT_LEVEL"), (BUTTON, "OIL_LEVEL")):
-        r = cmd(f"SET {pin} {app} FLOAT_SWITCH", 2)
+        r = cmd(f"SET {pin} {app} FLOAT_SWITCH_NO", 2)
         check(f"stage: input stored on pin {pin}", "configured" in r, r)
     print(cmd("SAVE", 2).strip().splitlines()[-2:])
     print("now flash the build under test, then run: check")

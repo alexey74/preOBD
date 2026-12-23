@@ -263,7 +263,7 @@ Validating sensor_library.h...
 | `nullptr` | Most sensors (analog, I2C like BME280) |
 | `initThermocoupleCS` | MAX6675, MAX31855 (sets up SPI CS pin) |
 | `initWPhaseRPM` | W_PHASE_RPM (attaches interrupt) |
-| `initFloatSwitch` | FLOAT_SWITCH (sets INPUT_PULLUP mode) |
+| `initFloatSwitch` | FLOAT_SWITCH_NO, FLOAT_SWITCH_NC (sets INPUT_PULLUP mode) |
 
 ### minReadInterval Values
 
@@ -481,7 +481,7 @@ Read functions are organized in `src/sensors/drivers/` by sensor type.
 | `readVoltageDirect` | Analog | V | voltage/ | Direct voltage |
 | `readVoltageDivider` | Analog | V | voltage/ | Battery voltage divider |
 | `readWPhaseRPM` | Interrupt | RPM | rpm/ | Alternator W-phase |
-| `readDigitalFloatSwitch` | Digital | 0/1 | digital/ | Float switches |
+| `readFloatSwitchNO`, `readFloatSwitchNC` | Digital | 0/1 (1 = level OK) | digital/ | Float switches |
 | `readBME280Temp` | I2C | °C | environmental/ | BME280 environmental |
 | `readHallSpeed` | Interrupt | km/h | speed/ | Hall-effect speed |
 | `readLevelTable` | Analog | % | level/ | Fuel level senders |

@@ -331,6 +331,13 @@ void displaySensor(Input *ptr, byte line) {
         else if (!ptr->flags.hasReading) {
             charsPrinted = lcdFormatTextCell(cell, width, ptr->abbrName, "---");
             screen().print(cell);
+        }
+        // A float switch (STATE unit, #729): 1 = level OK, 0 = level low.
+        // Words here only; every other output keeps the number.
+        else if (unitsIsState(ptr->unitsIndex)) {
+            charsPrinted = lcdFormatTextCell(cell, width, ptr->abbrName,
+                                             ptr->value >= 0.5f ? "OK" : "LOW");
+            screen().print(cell);
         } else {
             // Convert to display units
             float displayValue = convertFromBaseUnits(ptr->value, ptr->unitsIndex);

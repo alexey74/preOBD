@@ -5,12 +5,12 @@ rule has a trusted verdict; a FAILSAFE OFF relay still starts OFF.
     python3 tools/bench/failsafe_until_trusted.py /dev/cu.usbmodemXXXX [--pins 6,20,21]
 
 Pins (none may be listed by SYSTEM PINS):
-  6   SOURCE: a FLOAT_SWITCH input, NOT wired. It reads its own pull-up, so its
+  6   SOURCE: a FLOAT_SWITCH_NO input, NOT wired. It reads its own pull-up, so its
       value is known from power-on and survives a reboot (TEST INJECT doesn't).
       The rule's limit is set around that value to make a hot, cold or in-band
       start.
   20  RELAY: the Action's target.
-  21  SENSE: a FLOAT_SWITCH input JUMPERED to the relay pin, so the script reads
+  21  SENSE: a FLOAT_SWITCH_NO input JUMPERED to the relay pin, so the script reads
       the pin's real level, not just the firmware's reported state.
 
 Each case stores its config with SAVE, reboots into RUN (a stored config and no
@@ -235,8 +235,8 @@ for p in pins:
     if "Available" not in pin_holder(p):
         sys.exit(f"pin {p} is not free on this unit:\n{pin_holder(p)}")
 
-r = cmd(f"SET {SRC} COOLANT_LEVEL FLOAT_SWITCH") + cmd(f"SET {SRC} ALARM OFF")
-r += cmd(f"SET {SENSE} COOLANT_LEVEL FLOAT_SWITCH") + cmd(f"SET {SENSE} ALARM OFF")
+r = cmd(f"SET {SRC} COOLANT_LEVEL FLOAT_SWITCH_NO") + cmd(f"SET {SRC} ALARM OFF")
+r += cmd(f"SET {SENSE} COOLANT_LEVEL FLOAT_SWITCH_NO") + cmd(f"SET {SENSE} ALARM OFF")
 check("source and sense inputs set", "ERROR" not in r, r)
 time.sleep(0.5)
 v = input_value(SRC)

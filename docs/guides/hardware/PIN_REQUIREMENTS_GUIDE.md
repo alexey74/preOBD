@@ -64,7 +64,7 @@ preOBD categorizes pins into three types based on the **hardware interface** req
 **Typical sensors:**
 - **SPI thermocouples** (MAX6675, MAX31855) - Uses pin as SPI chip-select
 - **RPM sensors** (W_PHASE_RPM) - Uses pin for interrupt-based pulse counting
-- **Float switches** (FLOAT_SWITCH) - Uses pin for digital HIGH/LOW detection
+- **Float switches** (FLOAT_SWITCH_NO, FLOAT_SWITCH_NC) - Uses pin for digital HIGH/LOW detection
 
 **Pin format:**
 - `0`, `1`, `2`, ..., `53` (Arduino Mega 2560)
@@ -134,7 +134,8 @@ This table maps each sensor to its required pin type:
 | BME280_HUMIDITY       | PIN_I2C              | I2C         | Uses shared I2C bus (SDA/SCL)        |
 | BME280_ELEVATION      | PIN_I2C              | I2C         | Uses shared I2C bus (SDA/SCL)        |
 | **Digital Sensors**   |                      |             |                                      |
-| FLOAT_SWITCH          | PIN_DIGITAL          | 8           | Digital HIGH/LOW detection           |
+| FLOAT_SWITCH_NO       | PIN_DIGITAL          | 8           | Digital HIGH/LOW detection           |
+| FLOAT_SWITCH_NC       | PIN_DIGITAL          | 8           | Digital HIGH/LOW detection           |
 
 ---
 

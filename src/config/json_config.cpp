@@ -252,7 +252,9 @@ FLASHMEM void exportInputToJSON(JsonObject& inputObj, const Input* input) {
     inputObj["applicationIndex"] = input->applicationIndex;
     inputObj["sensor"] = reinterpret_cast<const char*>(getSensorNameByIndex(input->sensorIndex));
     inputObj["sensorIndex"] = input->sensorIndex;
-    inputObj["units"] = reinterpret_cast<const char*>(getUnitStringByIndex(input->unitsIndex));
+    // The symbol; the name for a unit without one (STATE, #729), so a
+    // restore resolves it instead of repairing an empty string.
+    inputObj["units"] = reinterpret_cast<const char*>(getUnitLabelByIndex(input->unitsIndex));
 #if SUPPORTS_JSON_EXPORT
     // What the input measures, which SET UNITS checks against. Not always the
     // application's: a CAN import has application NONE and takes its type

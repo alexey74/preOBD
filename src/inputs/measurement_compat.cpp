@@ -36,10 +36,11 @@ MeasurementType inputMeasurementType(uint8_t sensorIndex, uint8_t applicationInd
 }
 
 // The registry has one PERCENT unit, tagged MEASURE_HUMIDITY, and it is also
-// the (only, and default) unit of PERCENT inputs (TPS, fuel level) and DIGITAL
-// ones (float switch) — neither type has a unit of its own.
+// the (only, and default) unit of PERCENT inputs (TPS, fuel level), which
+// have no unit of their own. DIGITAL (a float switch's 0/1) has its own STATE
+// unit and is not a percentage (#729).
 static bool isPercentFamily(MeasurementType t) {
-    return t == MEASURE_HUMIDITY || t == MEASURE_PERCENT || t == MEASURE_DIGITAL;
+    return t == MEASURE_HUMIDITY || t == MEASURE_PERCENT;
 }
 
 bool unitsMatchMeasurement(uint8_t unitsIndex, MeasurementType type) {

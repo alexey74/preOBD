@@ -57,7 +57,8 @@ extern void readBME280Temp(Input*);
 extern void readBME280Pressure(Input*);
 extern void readBME280Humidity(Input*);
 extern void readBME280Elevation(Input*);
-extern void readDigitalFloatSwitch(Input*);
+extern void readFloatSwitchNO(Input*);
+extern void readFloatSwitchNC(Input*);
 extern void readHallSpeed(Input*);
 extern void readLevelTable(Input*);
 

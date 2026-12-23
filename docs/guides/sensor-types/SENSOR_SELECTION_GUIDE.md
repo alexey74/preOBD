@@ -241,7 +241,10 @@ See [BME280_GUIDE.md](BME280_GUIDE.md) for detailed setup.
 
 | Sensor ID | Description |
 |-----------|-------------|
-| `FLOAT_SWITCH` | Digital float switch (coolant level, etc.) |
+| `FLOAT_SWITCH_NO` | Float switch, normally open: closes on low level (default) |
+| `FLOAT_SWITCH_NC` | Float switch, normally closed: opens on low level (fail-safe) |
+
+See the [Digital Sensor Guide](DIGITAL_SENSOR_GUIDE.md) for choosing between them.
 
 ---
 
@@ -286,7 +289,7 @@ Each input needs both an **application** (what you're measuring) and a **sensor*
 | `BAROMETRIC_PRESSURE` | Barometric Pressure | 0s | `BME280_PRESSURE` |
 | `PRIMARY_BATTERY` | Primary Battery Voltage | 0s | `VOLTAGE_DIVIDER` |
 | `AUXILIARY_BATTERY` | Auxiliary Battery Voltage | 0s | `VOLTAGE_DIVIDER` |
-| `COOLANT_LEVEL` | Engine Coolant Level | 5s | `FLOAT_SWITCH` |
+| `COOLANT_LEVEL` | Engine Coolant Level | 5s | `FLOAT_SWITCH_NO` |
 | `HUMIDITY` | Relative Humidity | 0s | `BME280_HUMIDITY` |
 | `ELEVATION` | Elevation | 0s | `BME280_ELEVATION` |
 | `ENGINE_RPM` | Engine RPM | 2s | `W_PHASE_RPM` |
@@ -300,7 +303,7 @@ Each input needs both an **application** (what you're measuring) and a **sensor*
 | `THROTTLE_POSITION` | Throttle Position | 0s | `GENERIC_TPS` |
 | `DIFF_TEMP` | Differential Fluid Temperature | 60s | `VDO_150C_STEINHART` |
 | `GEAR_OIL_TEMP` | Gearbox Fluid Temperature | 60s | `VDO_150C_STEINHART` |
-| `OIL_LEVEL` | Engine Oil Level | 10s | `FLOAT_SWITCH` |
+| `OIL_LEVEL` | Engine Oil Level | 10s | `FLOAT_SWITCH_NO` |
 | `INTERCOOLER_TEMP` | Intercooler Temperature | 10s | `GENERIC_TEMP_LINEAR` |
 
 `LIST APPLICATIONS` prints the same list on the device.
@@ -443,7 +446,8 @@ Every sensor in the firmware library, by category (`LIST SENSORS <category>` sho
 
 | Sensor | Description | Measures |
 |---|---|---|
-| `FLOAT_SWITCH` | Float/level switch (digital) | Digital |
+| `FLOAT_SWITCH_NO` | Float switch, NO (closes on low level) | Digital |
+| `FLOAT_SWITCH_NC` | Float switch, NC (opens on low level) | Digital |
 
 **LEVEL**
 

@@ -524,16 +524,60 @@ static void test_set_units_refuses_unknown_and_wrong_type(void) {
     TEST_ASSERT_EQUAL_UINT8(findUnitsIndexByName("PSI"), in->unitsIndex);
 }
 
-// The one PERCENT unit is tagged HUMIDITY but is also what PERCENT and
-// DIGITAL inputs display in; nothing else crosses families.
+// The one PERCENT unit is tagged HUMIDITY but is also what PERCENT inputs
+// display in; nothing else crosses families. DIGITAL has STATE (#729).
 static void test_percent_family_shares_the_percent_unit(void) {
     const uint8_t pct = findUnitsIndexByName("PERCENT");
     TEST_ASSERT_NOT_EQUAL(UNITS_NOT_FOUND, pct);
     TEST_ASSERT_TRUE(unitsMatchMeasurement(pct, MEASURE_HUMIDITY));
     TEST_ASSERT_TRUE(unitsMatchMeasurement(pct, MEASURE_PERCENT));
-    TEST_ASSERT_TRUE(unitsMatchMeasurement(pct, MEASURE_DIGITAL));
+    TEST_ASSERT_FALSE(unitsMatchMeasurement(pct, MEASURE_DIGITAL));
     TEST_ASSERT_FALSE(unitsMatchMeasurement(pct, MEASURE_PRESSURE));
     TEST_ASSERT_FALSE(unitsMatchMeasurement(findUnitsIndexByName("VOLTS"), MEASURE_PERCENT));
+}
+
+// A float switch's 0/1 has its own unit, not PERCENT (#729), and both level
+// applications default to it.
+static void test_state_unit_is_digitals_own(void) {
+    const uint8_t state = findUnitsIndexByName("STATE");
+    TEST_ASSERT_NOT_EQUAL(UNITS_NOT_FOUND, state);
+    TEST_ASSERT_TRUE(unitsMatchMeasurement(state, MEASURE_DIGITAL));
+    TEST_ASSERT_FALSE(unitsMatchMeasurement(state, MEASURE_PERCENT));
+    TEST_ASSERT_FALSE(unitsMatchMeasurement(state, MEASURE_HUMIDITY));
+    TEST_ASSERT_TRUE(unitsIsState(state));
+    TEST_ASSERT_FALSE(unitsIsState(findUnitsIndexByName("PERCENT")));
+    TEST_ASSERT_EQUAL_UINT8(state, defaultUnitsForMeasurement(MEASURE_DIGITAL));
+    TEST_ASSERT_EQUAL_UINT8(state, READ_APP_DEFAULT_UNITS(getApplicationByIndex(getApplicationIndexByName("COOLANT_LEVEL"))));
+    TEST_ASSERT_EQUAL_UINT8(state, READ_APP_DEFAULT_UNITS(getApplicationByIndex(getApplicationIndexByName("OIL_LEVEL"))));
+    // Its symbol is empty, and "" must not resolve to it
+    TEST_ASSERT_EQUAL_UINT8(UNITS_NOT_FOUND, findUnitsIndexByNameOrSymbol(""));
+    TEST_ASSERT_EQUAL_UINT8(state, findUnitsIndexByNameOrSymbol("STATE"));
+}
+
+// A float switch saved with PERCENT (before #729) loads as STATE.
+static void test_eeprom_load_moves_percent_float_switch_to_state(void) {
+    TEST_ASSERT_TRUE(setInputApplication(4, getApplicationIndexByName("COOLANT_LEVEL")));
+    Input* in = getInputByPin(4);
+    in->unitsIndex = findUnitsIndexByName("PERCENT");
+    InputEEPROM rec;
+    buildInputRecord(*in, rec);
+    Input loaded;
+    memset(&loaded, 0, sizeof(loaded));
+    applyInputRecord(rec, loaded);
+    TEST_ASSERT_EQUAL_UINT8(findUnitsIndexByName("STATE"), loaded.unitsIndex);
+}
+
+// JSON names a unit by its symbol; STATE has none, so it exports its name,
+// and that name imports back without a repair.
+static void test_json_export_names_the_state_unit(void) {
+    TEST_ASSERT_TRUE(setInputApplication(4, getApplicationIndexByName("COOLANT_LEVEL")));
+    JsonDocument doc;
+    JsonObject o = doc.to<JsonObject>();
+    exportInputToJSON(o, getInputByPin(4));
+    TEST_ASSERT_EQUAL_STRING("STATE", (const char*)o["units"]);
+    TEST_ASSERT_EQUAL_STRING("FLOAT_SWITCH_NO", (const char*)o["sensor"]);
+    TEST_ASSERT_EQUAL_UINT8(findUnitsIndexByName("STATE"),
+                            findUnitsIndexByNameOrSymbol((const char*)o["units"]));
 }
 
 static void test_json_import_degrades_bad_units_to_app_default(void) {
@@ -1279,6 +1323,9 @@ int main(int, char**) {
     RUN_TEST(test_application_default_units_match_their_type);
     RUN_TEST(test_set_units_refuses_unknown_and_wrong_type);
     RUN_TEST(test_percent_family_shares_the_percent_unit);
+    RUN_TEST(test_state_unit_is_digitals_own);
+    RUN_TEST(test_eeprom_load_moves_percent_float_switch_to_state);
+    RUN_TEST(test_json_export_names_the_state_unit);
     RUN_TEST(test_json_import_degrades_bad_units_to_app_default);
     RUN_TEST(test_json_import_missing_units_uses_app_default);
     RUN_TEST(test_eeprom_load_repairs_wrong_type_units);

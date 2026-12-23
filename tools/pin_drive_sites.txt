@@ -99,7 +99,7 @@ src/rules/rules_manager.cpp  rulesResetTables  rulesActionsQuiesce  -   # CLAIME
 src/rules/rules_manager.cpp  rulesSyncActionPins  configureHeldPin  a   # CLAIMED: action pin, touched only while the slot holds it: claimed in rulesSyncActionPins() before configure, released only if the registry still names the action, or nothing holds the pin at all (pinsFree) (§12.5, #648)
 src/rules/rules_manager.cpp  rulesSyncActionPins  releaseActionPin  s   # CLAIMED: action pin, touched only while the slot holds it: claimed in rulesSyncActionPins() before configure, released only if the registry still names the action, or nothing holds the pin at all (pinsFree) (§12.5, #648)
 src/sensors/drivers/digital/float_switch.cpp  initFloatSwitch  pinMode  ptr->pin,INPUT_PULLUP   # CLAIMED: input pin, admitted before its init/read runs (§12.2 source 2, §13.2)
-src/sensors/drivers/digital/float_switch.cpp  readDigitalFloatSwitch  digitalRead  ptr->pin   # CLAIMED: input pin, admitted before its init/read runs (§12.2 source 2, §13.2)
+src/sensors/drivers/digital/float_switch.cpp  floatSwitchOpen  digitalRead  ptr->pin   # CLAIMED: input pin, admitted before its init/read runs (§12.2 source 2, §13.2)
 src/sensors/drivers/level/table.cpp  readLevelTable  readAnalogPin  ptr->pin   # CLAIMED: input pin, admitted before its init/read runs (§12.2 source 2, §13.2)
 src/sensors/drivers/linear/linear_sensor.cpp  readLinearSensor  pinMode  ptr->pin,pullup?INPUT_PULLUP:INPUT   # CLAIMED: input pin, admitted before its init/read runs (§12.2 source 2, §13.2)
 src/sensors/drivers/linear/linear_sensor.cpp  readLinearSensor  readAnalogPin  ptr->pin   # CLAIMED: input pin, admitted before its init/read runs (§12.2 source 2, §13.2)

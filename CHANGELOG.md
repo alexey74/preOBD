@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Feather STM32F405: optional firmware updates through preOBD's own bootloader, in a second build (`feather_f405_ota`, `SYSTEM UPDATE`): a new firmware is staged over USB or over Bluetooth through the nRF52840 while the old one keeps running, checked before it installs, and rolled back with its configuration if it doesn't confirm itself within three starts (or can't reach the Bluetooth module the old one reached); outputs are off for about 20 s while an update installs, and moving a board between the two builds starts its configuration from defaults (save it with `SYSTEM DUMP JSON` first); the plain `feather_f405` build uploads as before
 
 ### Changed
+- Float switches: choose the switch type at runtime with `FLOAT_SWITCH_NO` (closes on low level) or `FLOAT_SWITCH_NC` (opens on low level, so a broken wire sounds the alarm) instead of a compile-time flag; `FLOAT_SWITCH` is now `FLOAT_SWITCH_NO`, and a coolant or oil level input saved with the old name loads without a sensor and sounds its low-level alarm until it is set again and saved (`SET <pin> COOLANT_LEVEL FLOAT_SWITCH_NO`, then `SAVE`), and a JSON backup that names `FLOAT_SWITCH` is refused on import; float switches read in a new `STATE` unit, shown as OK/LOW on the LCD and OLED and as a bare 1/0 elsewhere, instead of `1%`
 - New Engine RPM and Fuel Pressure inputs are shown on the display like every other input; before, they were hidden until `SET <pin> DISPLAY ENABLE`
 
 ## [0.18.0-beta] - 2026-12-07

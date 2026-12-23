@@ -289,6 +289,7 @@ removed and any Action it released, so no orphaned Rule is left holding a
 | `KPH` | | Speed in kilometers per hour |
 | `MPH` | | Speed in miles per hour |
 | `PERCENT` | `%` | Percentage |
+| `STATE` | | A float switch's 0/1 (1 = level OK); the LCD and OLED show OK/LOW |
 | `METERS` | `M` | Altitude in meters |
 | `FEET` | `FT` | Altitude in feet |
 | `KILOMETERS` | `KM` | Distance in kilometers (odometer, distance PIDs) |

@@ -56,7 +56,7 @@ struct UnitsInfo {
 // an extern array of unknown bound can't be sized from here. units_registry.cpp
 // carries a static_assert tying it to the array's real extent so the two
 // cannot silently drift.
-#define NUM_UNITS 22
+#define NUM_UNITS 23
 
 extern const PROGMEM UnitsInfo UNITS_REGISTRY[];
 
@@ -75,6 +75,22 @@ inline const UnitsInfo* getUnitsByIndex(uint8_t index) {
     if (index >= NUM_UNITS) return nullptr;
     return &UNITS_REGISTRY[index];
 }
+
+/**
+ * True for the STATE unit (a float switch's 0/1, #729): the one unit of
+ * MEASURE_DIGITAL. Display code shows OK/LOW for it instead of a number.
+ */
+inline bool unitsIsState(uint8_t index) {
+    if (index >= NUM_UNITS) return false;
+    return pgm_read_byte(&UNITS_REGISTRY[index].measurementType) == MEASURE_DIGITAL;
+}
+
+/**
+ * What names a unit in a setting rather than beside a number: its symbol, or
+ * its name when it has none (STATE, #729). JSON export and INFO's "Units:"
+ * line, so a restore resolves it and the line is never blank. PROGMEM.
+ */
+const char* getUnitLabelByIndex(uint8_t unitsIndex);
 
 /**
  * Get UnitsInfo by hash value (O(n) linear search)
@@ -150,7 +166,10 @@ inline uint8_t findUnitsIndexByName(const char* name) {
 inline uint8_t findUnitsIndexByNameOrSymbol(const char* s) {
     if (!s) return UNITS_NOT_FOUND;
     for (uint8_t j = 0; j < NUM_UNITS; j++) {
-        if (strcmp_P(s, (const char*)pgm_read_ptr(&UNITS_REGISTRY[j].symbol)) == 0) return j;
+        // STATE has an empty symbol (#729): "" must not resolve to it.
+        const char* sym = (const char*)pgm_read_ptr(&UNITS_REGISTRY[j].symbol);
+        if (pgm_read_byte(sym) == '\0') continue;
+        if (strcmp_P(s, sym) == 0) return j;
     }
     return findUnitsIndexByName(s);
 }

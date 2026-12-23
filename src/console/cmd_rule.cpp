@@ -134,8 +134,11 @@ static FLASHMEM void printRuleRow(int i) {
         msg.control.print(r.limitHi);
     }
     if (in) {
-        msg.control.print(' ');
-        msg.control.print((__FlashStringHelper*)getBaseUnitStringByIndex(in->unitsIndex));
+        const char* sym = getBaseUnitStringByIndex(in->unitsIndex);
+        if (pgm_read_byte(sym) != '\0') {   // STATE has no symbol (#729)
+            msg.control.print(' ');
+            msg.control.print((__FlashStringHelper*)sym);
+        }
     }
     if (r.hysteresis != 0.0f) {
         msg.control.print(FTXT(" hyst "));

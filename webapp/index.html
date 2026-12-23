@@ -2115,9 +2115,16 @@ function inputUnitInfo(idx) {
 // A base-unit frame value rendered in the input's display units at the unit's
 // precision, with the symbol ("192°F", "1.3 bar"). Without a dump the raw
 // base value is shown to 1 decimal, as before.
+// A float switch reads in the STATE unit (#729): 1 = level OK, 0 = level low,
+// shown as OK/LOW the way the device's LCD and OLED show it.
+function isStateUnit(u) {
+  return !!u && String(u.units).toUpperCase() === 'STATE';
+}
+
 function formatFrameValue(v, u) {
   if (!Number.isFinite(v)) return '--';
   if (!u) return v.toFixed(1);
+  if (isStateUnit(u)) return v >= 0.5 ? 'OK' : 'LOW';
   const shown = (v * u.factor + u.offset).toFixed(displayDecimals(u.units));
   const sym = u.units.replace(/^°/, '');
   return /^[cf]$/i.test(sym) ? shown + '°' + sym.toUpperCase() : shown + ' ' + u.units;
@@ -2137,6 +2144,8 @@ function firingDescription(st) {
   const val = formatFrameValue(st.value, u);
   if (st.kind === KIND_FAULT) return 'sensor fault';
   if (st.kind === KIND_CLEAR) return st.restored ? 'fault cleared' : 'cleared (' + val + ')';
+  // A switch has no number to compare: its threshold is the 0.5 midpoint.
+  if (isStateUnit(u)) return 'level ' + val;
   const thr = formatFrameValue(st.threshold, u);
   const verb = st.severity === SEV_WARNING ? (isApproachTier(st) ? 'approaching'
                                               : (st.kind === KIND_LOW ? 'below' : 'exceeded'))
@@ -3458,7 +3467,7 @@ function buildEditorHTML(pinStr, inp, isAdd) {
   let unitOptions = '';
   for (const u of filtUnits) {
     const sel = inp && unitMatches(u, inp.units) ? 'selected' : '';
-    const sym = u.symbol || u.alias || '';
+    const sym = u.symbol || (u.alias !== u.name ? u.alias : '') || '';
     unitOptions += `<option value="${escHtml(u.name)}" ${sel}>${escHtml(u.name)}${sym ? ' (' + escHtml(sym) + ')' : ''}</option>`;
   }
 
@@ -3881,8 +3890,8 @@ async function applyInput(pinStr) {
       await sendChecked('SET ' + pinStr + ' SENSOR ' + cur.sensor);
     // cur holds the catalog name (KPA), orig the dump's symbol (kPa)
     const curUnit = catalog.units.find(u => unitMatches(u, cur.units));
-    // No units to pick (a DIGITAL application has none): send nothing
-    // rather than a bare "SET <pin> UNITS"
+    // No units picked: send nothing rather than a bare "SET <pin> UNITS"
+    // (a DIGITAL application has the one unit, STATE, #729)
     if (cur.units && (!orig || (curUnit ? !unitMatches(curUnit, orig.units) : cur.units !== orig.units)))
       await sendChecked('SET ' + pinStr + ' UNITS ' + cur.units);
 

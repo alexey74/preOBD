@@ -226,10 +226,12 @@ static void test_symbol_lookup(void) {
     TEST_ASSERT_EQUAL_UINT8(findUnitsIndexByName("PSI"), findUnitsIndexByNameOrSymbol("psi"));
     TEST_ASSERT_EQUAL_UINT8(UNITS_NOT_FOUND, findUnitsIndexByNameOrSymbol("furlongs"));
     TEST_ASSERT_EQUAL_UINT8(UNITS_NOT_FOUND, findUnitsIndexByNameOrSymbol(nullptr));
-    // No symbol may name another unit: an exported symbol reads back as itself
+    // No symbol may name another unit: an exported symbol reads back as itself.
+    // A unit without one (STATE, #729) exports its name instead.
     for (uint8_t i = 0; i < NUM_UNITS; i++) {
         char sym[16];
         strncpy_P(sym, (const char*)pgm_read_ptr(&UNITS_REGISTRY[i].symbol), sizeof(sym));
+        if (sym[0] == '\0') strncpy_P(sym, (const char*)pgm_read_ptr(&UNITS_REGISTRY[i].name), sizeof(sym));
         TEST_ASSERT_EQUAL_UINT8_MESSAGE(i, findUnitsIndexByNameOrSymbol(sym), sym);
     }
 }

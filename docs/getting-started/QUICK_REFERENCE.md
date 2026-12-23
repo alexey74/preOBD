@@ -193,7 +193,7 @@ SET I2C:3 ELEVATION BME280_ELEVATION
 ### Float Switch (Coolant Level)
 
 ```
-SET 4 COOLANT_LEVEL FLOAT_SWITCH
+SET 4 COOLANT_LEVEL FLOAT_SWITCH_NO
 ```
 
 ---
@@ -405,6 +405,7 @@ See [Serial Commands Reference](../reference/SERIAL_COMMANDS.md#bus-configuratio
 | `KPH` | Speed in kilometers per hour |
 | `MPH` | Speed in miles per hour |
 | `PERCENT` or `%` | Percentage |
+| `STATE` | A float switch's 0/1 (1 = level OK); the LCD and OLED show OK/LOW |
 | `METERS` or `M` | Altitude in meters |
 | `FEET` or `FT` | Altitude in feet |
 | `KILOMETERS` or `KM`, `MILES` or `MI` | Distance (odometer and distance PIDs) |

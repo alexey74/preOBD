@@ -82,7 +82,7 @@ FLASHMEM void printInputInfo(uint8_t pin) {
     msg.control.println(FTXT("'"));
 
     msg.control.print(FTXT("  Units: "));
-    printFlashName(getUnitStringByIndex(input->unitsIndex));
+    printFlashName(getUnitLabelByIndex(input->unitsIndex));
 
     msg.control.println(FTXT("  Alarms: managed by Rules — see RULE LIST"));
 
@@ -97,8 +97,14 @@ FLASHMEM void printInputInfo(uint8_t pin) {
     } else {
         msg.control.print(convertFromBaseUnits(input->value, input->unitsIndex), 2);
     }
-    msg.control.print(FTXT(" "));
-    printFlashName(getUnitStringByIndex(input->unitsIndex));
+    {
+        // A STATE input has an empty symbol (#729): no unit, no trailing space.
+        const char* sym = getUnitStringByIndex(input->unitsIndex);
+        if (pgm_read_byte(sym) != '\0') {
+            msg.control.print(FTXT(" "));
+            printFlashName(sym);
+        }
+    }
 
     msg.control.println();
     msg.control.println(FTXT("To see alarm config:  INFO <pin> ALARM"));
@@ -308,8 +314,13 @@ FLASHMEM void listAllInputs() {
             } else {
                 msg.control.print(convertFromBaseUnits(inputs[i].value, inputs[i].unitsIndex));
             }
-            msg.control.print(FTXT(" "));
-            msg.control.print((__FlashStringHelper*)getUnitStringByIndex(inputs[i].unitsIndex));
+            {
+                const char* sym = getUnitStringByIndex(inputs[i].unitsIndex);
+                if (pgm_read_byte(sym) != '\0') {   // STATE has none (#729)
+                    msg.control.print(FTXT(" "));
+                    msg.control.print((__FlashStringHelper*)sym);
+                }
+            }
             if (inputs[i].obd2pid != 0) {
                 msg.control.print(FTXT(" [OBD PID 0x"));
                 if (inputs[i].obd2pid < 0x10) msg.control.print('0');
