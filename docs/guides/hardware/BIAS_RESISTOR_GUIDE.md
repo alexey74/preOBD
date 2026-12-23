@@ -104,7 +104,7 @@ These are negative-temperature-coefficient thermistors used in EFI systems as EC
 
 | Condition | Sensor R | ADC counts |
 |---|---|---|
-| GM ECT, −20°C | ~9,420Ω | ~3,240 |
+| GM ECT, 0°C | ~9,420Ω | ~3,240 |
 | GM ECT, 20°C | ~3,500Ω | ~2,390 |
 | GM ECT, 80°C | ~470Ω | ~650 |
 | GM ECT, 120°C | ~177Ω | ~270 |
@@ -142,7 +142,7 @@ If you are using an internal bandgap reference (1.1V on AVR, 1.2V on Teensy 3.x)
 
 **3.3V platform notes:**
 
-On 3.3V systems (Teensy 4.x, STM32, RP2040, ESP32 at 3.3V), the full ADC counts are reached at 3.3V. All sensors listed in this guide produce analog output voltages well below 3.3V with the recommended bias resistors, so there is no clipping risk. The 12-bit ADC resolution on most 3.3V platforms (4096 counts) more than compensates for the lower Vref.
+On 3.3V systems (Teensy 4.x, STM32, RP2040, ESP32 at 3.3V), the full ADC counts are reached at 3.3V. The sender and bias resistor only divide that 3.3V, so the pin never goes above it. The ESP32-S3 can't read all the way up to it: see [ESP32-S3: Keep the Pin Below 2.6V](#esp32-s3-keep-the-pin-below-26v). The 12-bit ADC resolution on most 3.3V platforms (4096 counts) more than compensates for the lower Vref.
 
 The only case where you would use a different bias resistor on 3.3V vs. 5V is if you were previously using a very high bias value (2.2kΩ or higher) tuned to an internal bandgap reference — that approach is not recommended.
 
@@ -155,6 +155,33 @@ The only case where you would use a different bias resistor on 3.3V vs. 5V is if
 | Teensy 4.x (3.3V) | 3.3V | 100Ω | 2.49kΩ |
 | ESP32 (3.3V) | 3.3V | 100Ω | 2.49kΩ |
 | STM32 (3.3V) | 3.3V | 100Ω | 2.49kΩ |
+
+### ESP32-S3: Keep the Pin Below 2.6V
+
+The ESP32-S3's analog inputs are not accurate over the full 3.3V, and the firmware does not correct for it. Measured on one ESP32-S3-DevKitC-1 against a multimeter:
+
+| Pin voltage | What the board reads |
+|---|---|
+| 0.3–2.6V | Within about 0.035V |
+| 2.9V | About 0.13V too high |
+| 3.1V and up | Maximum, the same as a disconnected sender |
+
+A sender puts the pin above 2.6V when its resistance is more than about 3.7 times the bias resistor (370Ω with 100Ω, 9.2kΩ with 2.49kΩ). For a temperature sender that means cold: it reads colder than it is, and colder still it looks disconnected.
+
+| Sender, with its recommended bias | Accurate |
+|---|---|
+| VDO 120°C | Above about 35°C |
+| VDO 150°C | Above about 47°C (at 29°C it reads about 19°C) |
+| VDO 200°C cylinder head | Above about 70°C |
+| GM EFI | Above about 0°C |
+| Bosch NTC M12 | Above about −10°C |
+| Jeep Renix CTS | Above about −20°C |
+| Jeep 4.0L gauge sender | Whole range (0–120°C) |
+| VDO pressure and fuel level (up to 240Ω) | Whole range |
+
+Normal running temperatures are not affected. If you need accurate cold readings from a VDO temperature sender, use another board, or a larger bias resistor and tell the firmware its value: `SET <pin> CAL BIAS <ohms>`. A larger resistor gives less resolution when hot.
+
+A 5V sensor behind a divider has the same limit: see the [Pressure Sensor Guide](../sensor-types/PRESSURE_SENSOR_GUIDE.md).
 
 ---
 

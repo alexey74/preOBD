@@ -101,6 +101,9 @@ This matters more than anything else when wiring:
   sensors output up to 4.5V or 5V — use a voltage divider
   ([how](../guides/sensor-types/PRESSURE_SENSOR_GUIDE.md)), and power resistive
   senders' bias resistors from 3.3V.
+- **The ESP32-S3's analog inputs are only accurate up to about 2.6V**, so some
+  temperature senders read wrong when cold
+  ([which ones](../guides/hardware/BIAS_RESISTOR_GUIDE.md#esp32-s3-keep-the-pin-below-26v)).
 - **Anything connected to 12V** — battery voltage, the alternator W terminal,
   hall-effect speed sensors — needs a divider or protection circuit on *every*
   board. Each sensor guide shows the circuit.

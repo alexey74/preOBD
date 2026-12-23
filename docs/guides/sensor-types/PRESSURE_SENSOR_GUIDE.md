@@ -127,6 +127,8 @@ SAVE
 
 This is a per-input setting (`SET <pin> DIVIDER <ratio>`), so the same MPX4250 preset works on a Mega (no divider, ratio 1.0) and a Teensy (with divider) without recompiling. Default is 1.0.
 
+**On an ESP32-S3, divide further.** Its analog inputs read high above about 2.6V and reach their maximum near 3V ([details](../hardware/BIAS_RESISTOR_GUIDE.md#esp32-s3-keep-the-pin-below-26v)). A 2.7kΩ/3.3kΩ divider (`SET <pin> DIVIDER 0.55`) puts a sensor's 4.5V at 2.5V.
+
 ---
 
 ## Configuration Examples

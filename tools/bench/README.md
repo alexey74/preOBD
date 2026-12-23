@@ -43,6 +43,7 @@
 | `esp32_load.py` | #721: BLE load from the Mac against the S3's built-in BLE (HM-10 layout): one connection, a rotation of read-only CLI commands, and the round trip for each plus min/median/max and drops. Needs the console secondary on `ESP32_BT` (RAM only) and no ELM327 output on it. Never SAVEs. |
 | `esp32_resources.py` | #741: heap, loop stack and longest loop pass on the S3 after boot, idle in RUN, after a dump and (`--ble`, with `esp32_load.py` on the Mac) under BLE load, with `--cmd` to add outputs first; then reboots and checks the configuration is unchanged. Runs on the Pi with a Python that has pyserial. Never SAVEs. |
 | `esp32_can.py` | #721/#750: the S3's CAN (TWAI) against the ECU sim, on the Pi: `SCAN PIDS`, polling with multi-frame PIDs (every answer gets flow control), a silent ECU, one that stops ACKing, listen-only (no requests, no ACK), then the OBD responder with the sim as tester and PREOBD beside it; loop, heap and stack figures. **Needs a transceiver (TX 20, RX 21) and `obd_ecu_sim` on the Mega.** Opens the Mega's port itself. Reboots and checks the configuration is unchanged; never SAVEs. |
+| `esp32_adc.py` | #721/#763: one analog point on the S3 against a multimeter: the median raw count of 15, its spread and the firmware's error. **Needs a pot across 3.3 V and GND, wiper on the GPIO.** Leaves the board in CONFIG mode with a RAM-only test input. Never SAVEs. |
 
 **Long-running holders are started by a person, in their own terminal, and left
 running.** A session or script checks for them (`pgrep -f obdlink_daemon`,
