@@ -11,6 +11,7 @@
 #include "json_import_stream.h"
 #include "../transports/transport_registry.h"
 #include "../core/message_api.h"
+#include "../core/loop_stats.h"
 #include <ctype.h>
 
 #ifndef FLASHMEM   // Teensy-only attribute: cold code in flash, not RAM1
@@ -149,7 +150,9 @@ FLASHMEM static void pumpSource(const Source& s) {
         const int b = s.t->read();
         if (b < 0) break;                               // fewer than it said
         const char c = (char)b;
-        if (feedByte(s.id, c) && (!consoleIsSource(s.id) || transportGet(s.id) != s.t)) break;
+        if (!feedByte(s.id, c)) continue;
+        loopStatsNoteCommand();                         // timed apart from the other passes (#741)
+        if (!consoleIsSource(s.id) || transportGet(s.id) != s.t) break;
     }
 }
 

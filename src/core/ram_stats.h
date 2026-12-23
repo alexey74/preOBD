@@ -1,5 +1,5 @@
 /*
- * ram_stats.h - RAM high-water marks (STM32; the F405-vs-F767 RAM gate, #100)
+ * ram_stats.h - RAM high-water marks (STM32: the F405-vs-F767 RAM gate, #100; ESP32: #741)
  *
  * Static RAM is known at link time. What isn't is how far the heap and the
  * stack reach at run time, and on the STM32 they share the same 128 KB: the
@@ -7,7 +7,11 @@
  * ramStatsPaint() fills the free space between them with a pattern at boot,
  * and ramStatsPrint() reports the deepest the stack has reached (the lowest
  * word no longer holding the pattern), the heap's peak, and the smallest gap
- * that has been left between them. Elsewhere both are no-ops.
+ * that has been left between them.
+ *
+ * On the ESP32 the heap and the loop task's fixed stack are separate and
+ * ESP-IDF tracks both low-water marks, so only the print does anything.
+ * Elsewhere both are no-ops.
  */
 
 #ifndef RAM_STATS_H

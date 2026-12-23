@@ -24,6 +24,7 @@
 #include "../../src/console/json_import_stream.cpp"
 #include "../../src/core/message_api.cpp"
 #include "../../src/core/log_filter.cpp"
+#include "../../src/core/loop_stats.cpp"
 
 SystemConfig systemConfig;
 void applyLogFilterConfig() {}

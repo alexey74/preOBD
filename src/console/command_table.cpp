@@ -334,7 +334,7 @@ int cmd_version(int argc, const char* const* argv) {
     msg.control.println(FW_GIT_HASH);
     msg.control.print(FTXT("  "));
     printResetReason(msg.control, true);
-#if defined(ARDUINO_ARCH_STM32)
+#if defined(ARDUINO_ARCH_STM32) || defined(ESP32)
     msg.control.print(FTXT("  "));
     ramStatsPrint(msg.control);
 #endif

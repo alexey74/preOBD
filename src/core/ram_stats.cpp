@@ -60,6 +60,27 @@ void ramStatsPrint(Print& out) {
     out.println(F(" B"));
 }
 
+#elif defined(ESP32)
+
+void ramStatsPaint() {}   // ESP-IDF keeps its own low-water marks
+
+// The stack is loopTask's (setup() and loop()): VERSION runs on that task.
+void ramStatsPrint(Print& out) {
+    out.print(F("RAM: heap "));
+    out.print(ESP.getHeapSize());
+    out.print(F(" B; free "));
+    out.print(ESP.getFreeHeap());
+    out.print(F(" (min "));
+    out.print(ESP.getMinFreeHeap());
+    out.print(F(", largest block "));
+    out.print(ESP.getMaxAllocHeap());
+    out.print(F("); loop stack "));
+    out.print((uint32_t)getArduinoLoopTaskStackSize());
+    out.print(F(", min free "));
+    out.print((uint32_t)uxTaskGetStackHighWaterMark(NULL));   // bytes on ESP-IDF
+    out.println(F(" B"));
+}
+
 #else
 
 void ramStatsPaint() {}

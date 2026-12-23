@@ -39,6 +39,7 @@
 | `esp32_button.py` | The user button on the S3, with a person pressing: polls `ALARM STATUS` and prints the acknowledge (short press), `Display toggled` (long press) and a boot into CONFIG (held through a RST tap). Needs a Rule that alarms. Sends only `ALARM STATUS`. |
 | `esp32_session.py` | #721: holds the S3's console port open on the Pi (every open resets the board, so RAM-only changes would be lost between one-shot scripts). Reads command lines from a FIFO, appends everything the board prints to a log, each line stamped with seconds since open. Sends only what you write; `__quit__` stops it. |
 | `esp32_load.py` | #721: BLE load from the Mac against the S3's built-in BLE (HM-10 layout): one connection, a rotation of read-only CLI commands, and the round trip for each plus min/median/max and drops. Needs the console secondary on `ESP32_BT` (RAM only) and no ELM327 output on it. Never SAVEs. |
+| `esp32_resources.py` | #741: heap, loop stack and longest loop pass on the S3 after boot, idle in RUN, after a dump and (`--ble`, with `esp32_load.py` on the Mac) under BLE load; then reboots and checks the configuration is unchanged. Runs on the Pi with a Python that has pyserial. Never SAVEs. |
 
 **Long-running holders are started by a person, in their own terminal, and left
 running.** A session or script checks for them (`pgrep -f obdlink_daemon`,

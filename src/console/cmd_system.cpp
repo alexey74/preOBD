@@ -14,6 +14,7 @@
 #include "../version.h"
 #include "../core/system_mode.h"
 #include "../core/reset_reason.h"
+#include "../core/loop_stats.h"   // SYSTEM STATUS: longest loop pass (#741)
 #include "../core/watchdog.h"   // WatchdogKickingPrint, DIAG WATCHDOG STALL
 #include "../buses/pinctrl/bus_pin_roles.h"   // busPinRole() for the DIAG PINS sweep (#304)
 #include "../buses/pinctrl/board_pins.h"     // the analog pins the DIAG PINS sweep walks (#570)
@@ -69,6 +70,14 @@
 #define FLASHMEM
 #endif
 
+// Microseconds as "6.2 ms"
+FLASHMEM static void printTenthsMs(uint32_t us) {
+    msg.control.print(us / 1000);
+    msg.control.print('.');
+    msg.control.print((us / 100) % 10);
+    msg.control.print(FTXT(" ms"));
+}
+
 // SYSTEM STATUS subcommand handler
 static int system_status(int argc, const char* const* argv, int /*tokenIndex*/) {
     printSystemStatus();
@@ -76,6 +85,12 @@ static int system_status(int argc, const char* const* argv, int /*tokenIndex*/) 
     msg.control.print(FTXT("Unsaved changes: "));
     msg.control.println(configDirty() ? FTXT("yes (SAVE keeps them, LOAD drops them)") : FTXT("no"));
 #endif
+    msg.control.print(FTXT("Longest loop pass: "));
+    printTenthsMs(loopStatsLongestUs());
+    msg.control.print(FTXT(", "));
+    printTenthsMs(loopStatsLongestCommandUs());
+    msg.control.print(FTXT(" running a command (since entering "));
+    msg.control.println(isInConfigMode() ? FTXT("CONFIG)") : FTXT("RUN)"));
     printResetReason(msg.control);
     return 0;
 }

@@ -16,15 +16,14 @@ Never SAVEs; sends only the read-only commands above.
 import asyncio, sys, time, statistics
 from bleak import BleakClient, BleakScanner
 
-HM10 = "0000ffe0-0000-1000-8000-00805f9b34fb"
 FFE1 = "0000ffe1-0000-1000-8000-00805f9b34fb"
 CMDS = ["SYSTEM STATUS", "LIST INPUTS", "ALARM STATUS", "VERSION"]
 
 
 async def main(total, period):
     dev = await BleakScanner.find_device_by_filter(
-        lambda d, ad: (ad.local_name or d.name or "") == "preOBD"
-        or HM10 in [u.lower() for u in ad.service_uuids], timeout=20)
+        # By exact name: an nRF52840 (preOBD-xxxx) advertises FFE0 too
+        lambda d, ad: (ad.local_name or d.name or "") == "preOBD", timeout=20)
     if dev is None:
         sys.exit("no ESP32 preOBD advertising")
     buf, rtts, fails = bytearray(), [], 0

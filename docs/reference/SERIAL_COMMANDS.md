@@ -1329,6 +1329,19 @@ INFO <pin>               # Query one pin (e.g., A0, CAN:0)
 resolution, sea-level pressure, the sensor/alarm/display intervals, and the
 log-filter and display settings.
 
+It also shows how long preOBD's main loop has been held up at worst:
+
+```
+Longest loop pass: 0.9 ms, 446.1 ms running a command (since entering RUN)
+```
+
+The first figure is the longest pass that ran no command: how late a sensor
+read or an output can be. The second is the longest pass that ran a command,
+where a long reply on a slow port takes most of the time (here a `SYSTEM DUMP
+JSON` over the ESP32-S3's USB port). Both start over when
+the board switches between CONFIG and RUN, so to time something, switch, let it
+run, then ask.
+
 **SYSTEM DUMP** shows complete configuration including all inputs, outputs, display, and system parameters.
 
 **SYSTEM DUMP JSON** exports the active user configuration as JSON (inputs, system settings) for backup/restore.
@@ -1769,6 +1782,17 @@ Last reset: WATCHDOG in SD (SRSR 0x10 WRSR 0x2), hung at PC 0x6000F69A LR 0x22FB
 startup, `LOOP` for everything else). The PC is the code that was stuck; please
 include this line when reporting an unexpected restart. Developers can map it to
 a function with `tools/watchdog_bench.py where 0x6000F69A`.
+
+On the ESP32-S3 and the STM32, `VERSION` also shows memory use since boot. The
+ESP32-S3's line:
+
+```
+RAM: heap 286172 B; free 188248 (min 183724, largest block 172020); loop stack 8192, min free 5640 B
+```
+
+`min` is the least heap that has been free at any time, `largest block` the
+biggest single piece available now, and the last figure the least stack the main
+loop has had left.
 
 **Note:** For complete system dumps, use `SYSTEM DUMP` or `SYSTEM DUMP JSON` (see [System Configuration](#system-configuration)).
 

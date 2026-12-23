@@ -4,6 +4,7 @@
 
 #include "system_mode.h"
 #include "watchdog.h"
+#include "loop_stats.h"
 #include "message_api.h"
 #include "log_tags.h"
 
@@ -36,6 +37,7 @@ void setMode(SystemMode newMode) {
 
     // Handle mode transitions
     if (oldMode != newMode) {
+        loopStatsReset();   // SYSTEM STATUS: the longest pass "since entering" this mode (#741)
         msg.control.println();
         if (newMode == MODE_CONFIG) {
             // The watchdog keeps running in CONFIG on every board (#540/#541),

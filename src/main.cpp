@@ -15,6 +15,7 @@
 #include "core/platform.h"
 #include "core/watchdog.h"
 #include "core/reset_reason.h"
+#include "core/loop_stats.h"
 #include "core/ram_stats.h"
 
 #include "sensors/calibration_types.h"
@@ -327,7 +328,7 @@ void setup() {
     // Snapshot why we reset before anything can clear or overwrite the
     // hardware reset-cause registers (#454).
     resetReasonCapture();
-    ramStatsPaint();   // RAM high-water marks, reported by VERSION (STM32)
+    ramStatsPaint();   // RAM high-water marks, reported by VERSION (STM32; ESP32 keeps its own)
 
     // Initialize serial for debugging
     Serial.begin(115200);
@@ -825,6 +826,7 @@ void setup() {
 void loop() {
     // Get current time once per loop
     uint32_t now = millis();
+    loopStatsTick(micros());   // how long the last pass took, for SYSTEM STATUS
 
     // Reset watchdog at start of every loop iteration
     watchdogReset();
