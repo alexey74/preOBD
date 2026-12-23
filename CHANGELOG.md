@@ -7,28 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0-beta] - 2026-12-23
+
 ### Added
-- Feather STM32F405: optional firmware updates through preOBD's own bootloader, in a second build (`feather_f405_ota`, `SYSTEM UPDATE`): a new firmware is staged over USB or over Bluetooth through the nRF52840 while the old one keeps running, checked before it installs, and rolled back with its configuration if it doesn't confirm itself within three starts (or can't reach the Bluetooth module the old one reached); outputs are off for about 20 s while an update installs, and moving a board between the two builds starts its configuration from defaults (save it with `SYSTEM DUMP JSON` first); the plain `feather_f405` build uploads as before
-- `SYSTEM DUMP JSON` reports the firmware's full build environment (`firmware.env`, e.g. `feather_f405_ota`), which the status frame's 15-character board field cuts short
-- `SYSTEM STATUS` shows the longest pass of the main loop since the last CONFIG/RUN switch, with passes that ran a command shown apart; on the ESP32-S3, `VERSION` shows free heap and stack, now and at their lowest since boot
+- Feather STM32F405: optional firmware updates over USB or Bluetooth (through the nRF52840), using a second build, `feather_f405_ota`, with its own bootloader. The old firmware keeps running while the new one is sent and checked, and comes back with its configuration if the new one doesn't start properly. Outputs and relays are off for about 20 s during the install, and switching a board between the two builds resets its configuration
+- `SYSTEM STATUS` shows the longest pass of the main loop, and `VERSION` on the ESP32-S3 shows free heap and stack
 
 ### Changed
-- Float switches: choose the switch type at runtime with `FLOAT_SWITCH_NO` (closes on low level) or `FLOAT_SWITCH_NC` (opens on low level, so a broken wire sounds the alarm) instead of a compile-time flag; `FLOAT_SWITCH` is now `FLOAT_SWITCH_NO`, and a coolant or oil level input saved with the old name loads without a sensor, reads `---` and is not read until it is set again and saved (`SET <pin> COOLANT_LEVEL FLOAT_SWITCH_NO`, then `SAVE`), and a JSON backup that names `FLOAT_SWITCH` is refused on import; float switches read in a new `STATE` unit, shown as OK/LOW on the LCD and OLED and as a bare 1/0 elsewhere, instead of `1%`
-- New Engine RPM and Fuel Pressure inputs are shown on the display like every other input; before, they were hidden until `SET <pin> DISPLAY ENABLE`
+- Float switches are set up as `FLOAT_SWITCH_NO` (closes on low level) or `FLOAT_SWITCH_NC` (opens on low level, so a broken wire sounds the alarm) instead of with a build flag, and show OK/LOW on the display. An input saved as `FLOAT_SWITCH` is not read until you set it again and `SAVE`, and a JSON backup that uses that name is refused
+- New Engine RPM and Fuel Pressure inputs are shown on the display by default
 
 ### Fixed
-- A saved thermocouple can no longer disturb an SD card or MCP2515 on the same SPI bus while they start up
-- A thermocouple module that isn't connected or has lost its data wire shows an error instead of a steady 0 °C, which kept its over-temperature alarm from ever sounding
-- A thermocouple whose SPI bus isn't running no longer fills the console with an error on every read, and `SYSTEM DIAG INPUTS` says `NO BUS` for it; before, it said `OPEN CIRCUIT`, as for a broken probe
-- Adding an I2C or SPI sensor while its bus is selected or declared but not running says to `SAVE` and reboot; before, it said no bus was declared and to run `BUS I2C 0`
-- A BME280 that briefly loses power is set up again and its readings show as errors until it has measured; before, it could report false values (about 0.67 bar and 3,300 m) until a reboot
-- SD logging starts at once on a card that already holds many logs: the next log number is found at power-up in one pass, where before every existing log was looked up while everything else waited (about 6 s with 250 logs on an ESP32-S3); numbers freed by deleting older logs are no longer reused
-- ESP32-S3: SD logging and `SAVE <file>.json` work on a wired SD card module, and pulling the card stops the log (`SYSTEM SD` says `removed`); before, the card mounted but no file could be created
-- ESP32-S3: OBD-II PIDs whose reply takes several CAN frames (boost 0x70, EGT 0x78/0x79, run time 0x7F) read reliably; before, more than a third of those replies could be lost, because some CAN frames were sent with the wrong type
-- `SYSTEM DIAG INPUTS` no longer reports a BME280 as an open thermocouple: it says whether the I2C bus is selected and the chip answers, and names I2C and CAN inputs by their label (`I2C:0`, not `240`)
-- An input whose saved sensor isn't in the firmware (renamed, removed or not built in) no longer has its alarm rules judged on a reading of 0 it never took: its rules wait as for a failed sensor, `LIST INPUTS`, `INFO` and `RULE LIST` show `---` instead of 0, and loading the configuration names the input
-- A sensor is refused on a pin it can't use, in `SET` and `JSON IMPORT`: an analog sensor (thermistor, pressure sender, linear sensor, battery divider) on a pin that can't read analog, a thermocouple, RPM or speed sensor or float switch on an `I2C` slot or a Teensy 3.6 analog-only pin, a BME280 on a physical pin; before, any pin was accepted, and an analog sensor read a floating value (on the ESP32-S3, the ADC2 pins 11-20); an input saved that way still loads and is named at boot: a BME280 keeps reading, the others aren't read and show `---`
-- A console port that receives its own output (TX wired to RX, a device that echoes, two consoles wired together) no longer stops the board until the watchdog resets it, which repeated at every boot when that port was the saved console; the port now talks to itself while everything else keeps running, and `CONSOLE TRANSPORT NONE SECONDARY` turns it off
+- A thermocouple module that is missing or has lost its data wire reads as a fault instead of a steady 0 °C, which kept its over-temperature alarm from ever sounding. A MAX6675 whose data wire is shorted to ground still reads 0 °C
+- A thermocouple with no SPI bus running shows `NO BUS` in `SYSTEM DIAG INPUTS` and no longer fills the console with errors
+- A BME280 that briefly loses power recovers on its own; before, it could report false values (about 0.67 bar and 3,300 m) until a reboot
+- `SYSTEM DIAG INPUTS` no longer calls a BME280 an open thermocouple: it says whether the bus is selected and the chip answers
+- ESP32-S3: SD logging and `SAVE <file>.json` work with a wired SD card module, and pulling the card stops the log; before, no file could be created
+- ESP32-S3: OBD-II readings that take several CAN frames (boost, EGT, run time) are reliable; before, more than a third of the replies could be lost
+- SD logging starts at once on a card with many logs; before, everything waited (about 6 s with 250 logs on an ESP32-S3)
+- A sensor is refused on a pin it can't use, such as an analog sender on a digital-only pin; before, it was accepted and could show a made-up reading. One already saved that way is named at boot
+- An input whose saved sensor isn't in the firmware shows `---` and no longer sets off alarms on a reading of 0 it never took
+- Adding a sensor whose bus is selected but not running tells you to `SAVE` and reboot, not to select the bus again
+- A console port that receives its own output (TX wired to RX, or a device that echoes) no longer makes the board reset over and over
 
 ## [0.18.0-beta] - 2026-12-07
 
