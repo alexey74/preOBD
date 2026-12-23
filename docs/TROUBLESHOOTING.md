@@ -47,7 +47,8 @@ See the [Config/Run Mode Guide](guides/configuration/CONFIG_RUN_MODE_GUIDE.md).
    ([Bias Resistor Guide](guides/hardware/BIAS_RESISTOR_GUIDE.md)).
 4. Thermocouples, the BME280 and other SPI/I2C devices need their bus brought up
    (`BUS SPI 0` / `BUS I2C 0`, `SAVE`, `SYSTEM REBOOT`). The boot log says
-   "no I2C bus declared or selected" when this is missing.
+   "no I2C bus declared or selected" when this is missing. A bus named in `wiring.ini`
+   needs only `SAVE` and `SYSTEM REBOOT` once the sensor is added.
 
 **The reading is wrong but plausible.**
 - Is it the right sensor? A VDO 120 °C and 150 °C sender look alike but read very

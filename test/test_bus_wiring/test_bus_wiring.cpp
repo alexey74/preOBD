@@ -265,7 +265,7 @@ static void test_a_failed_selection_does_not_fall_back_to_bus_zero(void) {
 }
 
 
-// The four notes print exactly the text they printed when each was its own
+// These notes print exactly the text they printed when each was its own
 // string (before #523's shared storage)
 static void test_bus_notes_print_their_exact_text(void) {
     struct { bool (*fn)(); const char* want; } cases[] = {
@@ -278,10 +278,10 @@ static void test_bus_notes_print_their_exact_text(void) {
           "  (SAVE + reboot), or add -D SPI_WIRED_BUS=<n> to wiring.ini\r\n"
           "  if SPI is permanently wired on this unit.\r\n" },
         { [] { return reportI2CBusUnavailable(0); },
-          "\r\nNote: the selected/declared I2C bus could not start (see above).\r\n"
+          "\r\nNote: the selected/declared I2C bus could not start (BUS I2C shows why).\r\n"
           "  Free the pin it needs, or choose another bus with BUS I2C <n>.\r\n" },
         { [] { return reportSPIBusUnavailable(0); },
-          "\r\nNote: the selected/declared SPI bus could not start (see above).\r\n"
+          "\r\nNote: the selected/declared SPI bus could not start (BUS SPI shows why).\r\n"
           "  Free the pin it needs, or choose another bus with BUS SPI <n>.\r\n" },
     };
     g_capture = true;
@@ -291,6 +291,55 @@ static void test_bus_notes_print_their_exact_text(void) {
         TEST_ASSERT_TRUE(c.fn());
         TEST_ASSERT_EQUAL_STRING(c.want, g_out.c_str());
     }
+    g_capture = false;
+}
+
+// A sensor configured while its bus is down is told the real reason (#758):
+// "no bus declared or selected" only when that is so.
+static void test_not_running_says_why(void) {
+    g_capture = true;
+    auto says = [](bool (*fn)(), const char* want) {
+        rearmBusDiagnostics();
+        g_out.clear();
+        TEST_ASSERT_TRUE(fn());
+        TEST_ASSERT_NOT_NULL_MESSAGE(strstr(g_out.c_str(), want), g_out.c_str());
+        TEST_ASSERT_FALSE(fn());   // once per episode
+    };
+    i2c_refused_id = spi_refused_id = 0xFF;
+    says(reportI2CBusNotRunning, "no I2C bus declared or selected");
+    says(reportSPIBusNotRunning, "no SPI bus declared or selected");
+
+    systemConfig.buses.active_i2c = systemConfig.buses.active_spi = 0;   // named, starts at boot
+    says(reportI2CBusNotRunning, "I2C bus isn't running yet: buses start at boot.\r\n  Run: SAVE, then SYSTEM REBOOT\r\n");
+    says(reportSPIBusNotRunning, "SPI bus isn't running yet: buses start at boot.\r\n  Run: SAVE, then SYSTEM REBOOT\r\n");
+
+    i2c_refused_id = spi_refused_id = 0;   // tried this boot, pins taken
+    says(reportI2CBusNotRunning, "I2C bus could not start (BUS I2C shows why)");
+    says(reportSPIBusNotRunning, "SPI bus could not start (BUS SPI shows why)");
+    i2c_refused_id = spi_refused_id = 0xFF;
+
+    // Rebooting can't start these: the peripheral failed, or a config from
+    // another board names a bus this one doesn't have. BUS I2C/SPI agree.
+    auto status = [](void (*show)(), const char* want) {
+        g_out.clear();
+        show();
+        TEST_ASSERT_NOT_NULL_MESSAGE(strstr(g_out.c_str(), want), g_out.c_str());
+        TEST_ASSERT_NULL_MESSAGE(strstr(g_out.c_str(), "idle"), g_out.c_str());
+    };
+    active_i2c = nullptr;   // an earlier test may have started them
+    active_spi = nullptr;
+    i2c_failed_id = 0;
+    says(reportI2CBusNotRunning, "I2C bus could not start (BUS I2C shows why)");
+    status(displayI2CStatus, "I2C bus 0 failed to start or isn't on this board");
+    busSelectionAdmitted(0, 0);   // BUS I2C 0 again: tried at the next boot
+    says(reportI2CBusNotRunning, "I2C bus isn't running yet");
+
+    systemConfig.buses.active_i2c = NUM_I2C_BUSES;
+    systemConfig.buses.active_spi = NUM_SPI_BUSES;
+    says(reportI2CBusNotRunning, "I2C bus could not start");
+    says(reportSPIBusNotRunning, "SPI bus could not start");
+    status(displayI2CStatus, "I2C bus 1 failed to start or isn't on this board");
+    status(displaySPIStatus, "SPI bus 1 failed to start or isn't on this board");
     g_capture = false;
 }
 
@@ -319,5 +368,6 @@ int main(int, char**) {
     RUN_TEST(test_no_bus_guidance_is_rearmed_after_boot);
     RUN_TEST(test_no_bus_guidance_episode_is_per_bus_type);
     RUN_TEST(test_bus_notes_print_their_exact_text);
+    RUN_TEST(test_not_running_says_why);
     return UNITY_END();
 }

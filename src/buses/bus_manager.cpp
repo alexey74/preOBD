@@ -52,6 +52,11 @@ static uint8_t i2c_refused_id = 0xFF;
 static uint8_t spi_refused_id = 0xFF;
 static uint8_t can_refused_mask = 0;
 
+// The I2C bus whose peripheral didn't start this boot although its pins were
+// free (ESP32's Wire.begin() can fail). Apart from i2c_refused_id: its
+// selection still defends its pins. No other begin() here reports failure.
+static uint8_t i2c_failed_id = 0xFF;
+
 // ============================================================================
 // PIN CLAIMING
 // ============================================================================
@@ -253,6 +258,7 @@ bool initI2CBus(uint8_t bus_id, uint16_t clock_khz) {
         // (ESP32): hand the pins back rather than leaving them reserved to a
         // bus that never started.
         releasePins(i2c_pins, 2, i2c_desc);
+        i2c_failed_id = bus_id;
     }
 
     return success;
@@ -451,15 +457,19 @@ static bool i2c_no_bus_reported = false;
 static bool spi_no_bus_reported = false;
 static bool i2c_unavailable_reported = false;
 static bool spi_unavailable_reported = false;
+static bool i2c_waiting_reported = false;
+static bool spi_waiting_reported = false;
 
 void rearmBusDiagnostics() {
     i2c_no_bus_reported = false;
     spi_no_bus_reported = false;
     i2c_unavailable_reported = false;
     spi_unavailable_reported = false;
+    i2c_waiting_reported = false;
+    spi_waiting_reported = false;
 }
 
-// ONE body prints all four notes, deliberately.
+// ONE body prints all six notes, deliberately.
 //
 // Every additional msg.control.print(F(...)) call site inlines a full copy of
 // MessageStream's Flash-string path (primary/secondary transport lookups), and
@@ -481,8 +491,11 @@ static const char BUS_NOTE_NONE[] PROGMEM =
     "  (SAVE + reboot), or add -D \0_WIRED_BUS=<n> to wiring.ini\r\n"
     "  if \0 is permanently wired on this unit.\r\n";
 static const char BUS_NOTE_UNAVAILABLE[] PROGMEM =
-    "\r\nNote: the selected/declared \0 bus could not start (see above).\r\n"
+    "\r\nNote: the selected/declared \0 bus could not start (BUS \0 shows why).\r\n"
     "  Free the pin it needs, or choose another bus with BUS \0 <n>.\r\n";
+static const char BUS_NOTE_WAITING[] PROGMEM =
+    "\r\nNote: the selected/declared \0 bus isn't running yet: buses start at boot.\r\n"
+    "  Run: SAVE, then SYSTEM REBOOT\r\n";
 
 __attribute__((noinline))
 static bool emitBusNote(bool& latch, const char* text, uint8_t gaps, const char* kind) {
@@ -514,12 +527,29 @@ bool reportNoSPIBus() {
 // which owner); this says what it means and what to do about it.
 bool reportI2CBusUnavailable(uint8_t bus_id) {
     (void)bus_id;
-    return emitBusNote(i2c_unavailable_reported, BUS_NOTE_UNAVAILABLE, 2, "I2C");
+    return emitBusNote(i2c_unavailable_reported, BUS_NOTE_UNAVAILABLE, 3, "I2C");
 }
 
 bool reportSPIBusUnavailable(uint8_t bus_id) {
     (void)bus_id;
-    return emitBusNote(spi_unavailable_reported, BUS_NOTE_UNAVAILABLE, 2, "SPI");
+    return emitBusNote(spi_unavailable_reported, BUS_NOTE_UNAVAILABLE, 3, "SPI");
+}
+
+bool reportI2CBusNotRunning() {
+    const uint8_t id = resolveWiredBusId(systemConfig.buses.active_i2c, BUS_WIRED_I2C_ID);
+    if (id == 0xFF) return reportNoI2CBus();
+    // Rebooting won't help one that failed, or isn't on this board (a config
+    // from another board can name it)
+    if (id == i2c_refused_id || id == i2c_failed_id || id >= NUM_I2C_BUSES)
+        return reportI2CBusUnavailable(id);
+    return emitBusNote(i2c_waiting_reported, BUS_NOTE_WAITING, 1, "I2C");
+}
+
+bool reportSPIBusNotRunning() {
+    const uint8_t id = resolveWiredBusId(systemConfig.buses.active_spi, BUS_WIRED_SPI_ID);
+    if (id == 0xFF) return reportNoSPIBus();
+    if (id == spi_refused_id || id >= NUM_SPI_BUSES) return reportSPIBusUnavailable(id);
+    return emitBusNote(spi_waiting_reported, BUS_NOTE_WAITING, 1, "SPI");
 }
 
 TwoWire* acquireI2C() {
@@ -685,8 +715,10 @@ bool storedBusHoldsPin(uint8_t pin, const char* excludeOwner, const char** descO
 }
 
 void busSelectionAdmitted(uint8_t kind, uint8_t bus_id) {
-    if (kind == 0 && i2c_refused_id == bus_id) i2c_refused_id = 0xFF;
-    else if (kind == 1 && spi_refused_id == bus_id) spi_refused_id = 0xFF;
+    if (kind == 0) {
+        if (i2c_refused_id == bus_id) i2c_refused_id = 0xFF;
+        if (i2c_failed_id == bus_id) i2c_failed_id = 0xFF;
+    } else if (kind == 1 && spi_refused_id == bus_id) spi_refused_id = 0xFF;
     else if (kind == 2 && bus_id < 8) can_refused_mask &= (uint8_t)~(1u << bus_id);
 }
 
@@ -758,7 +790,8 @@ enum : uint8_t { BK_I2C = 0, BK_SPI = 1, BK_CAN = 2 };
 
 __attribute__((noinline))
 static void printBusNotStarted(uint8_t kind, const char* busName, bool fromWiring,
-                               const uint8_t* pins, uint8_t count, bool refused) {
+                               const uint8_t* pins, uint8_t count, bool refused,
+                               uint8_t failedId = 0xFF) {
     char buf[88];
     char k[4];
     strncpy_P(k, kind == BK_I2C ? PSTR("I2C") : kind == BK_SPI ? PSTR("SPI") : PSTR("CAN"),
@@ -789,6 +822,16 @@ static void printBusNotStarted(uint8_t kind, const char* busName, bool fromWirin
         break;
     }
 
+    if (!owner && !byInput && failedId != 0xFF) {
+        snprintf_P(buf, sizeof(buf),
+                   PSTR("Active: NONE - %s bus %u failed to start or isn't on this board"),
+                   k, (unsigned)failedId);
+        msg.control.println(buf);
+        snprintf_P(buf, sizeof(buf), PSTR("  Fix:     choose another bus: BUS %s <n>"), k);
+        msg.control.println(buf);
+        return;
+    }
+
     if (!owner && !byInput) {
         // Nothing is in the way. Bring-up is NEED-DRIVEN — acquireRequiredBuses()
         // only starts a bus some stored input or the display actually asks for —
@@ -797,10 +840,10 @@ static void printBusNotStarted(uint8_t kind, const char* busName, bool fromWirin
         // that does not exist, which is its own kind of lying status line.
         if (fromWiring) {
             snprintf_P(buf, sizeof(buf),
-                       PSTR("Active: NONE - %s declared, idle until a device needs it"), busName);
+                       PSTR("Active: NONE - %s declared, idle until a saved device needs it at boot"), busName);
         } else {
             snprintf_P(buf, sizeof(buf),
-                       PSTR("Active: NONE - %s selected, idle until a device needs it"), busName);
+                       PSTR("Active: NONE - %s selected, idle until a saved device needs it at boot"), busName);
         }
         msg.control.println(buf);
         return;
@@ -891,7 +934,8 @@ FLASHMEM void displayI2CStatus() {
         const uint8_t pins[2] = { getDefaultI2CSDA(bus_id), getDefaultI2CSCL(bus_id) };
         printBusNotStarted(BK_I2C, getI2CBusName(bus_id),
                            systemConfig.buses.active_i2c == 0xFF, pins, 2,
-                           i2c_refused_id == bus_id);
+                           i2c_refused_id == bus_id,
+                           (i2c_failed_id == bus_id || bus_id >= NUM_I2C_BUSES) ? bus_id : 0xFF);
     } else {
     msg.control.print(F("Active: "));
     if (bus_id == 0xFF) {
@@ -929,7 +973,8 @@ FLASHMEM void displaySPIStatus() {
         const uint8_t n = getSPIBusPins(bus_id, pins);
         printBusNotStarted(BK_SPI, getSPIBusName(bus_id),
                            systemConfig.buses.active_spi == 0xFF, pins, n,
-                           spi_refused_id == bus_id);
+                           spi_refused_id == bus_id,
+                           bus_id >= NUM_SPI_BUSES ? bus_id : 0xFF);
     } else {
     msg.control.print(F("Active: "));
     if (bus_id == 0xFF) {
@@ -1002,7 +1047,7 @@ FLASHMEM void displayCANStatus() {
             if (resolveWiredBusId(systemConfig.buses.active_spi, BUS_WIRED_SPI_ID) == 0xFF)
                 emitBusNote(once, BUS_NOTE_NONE, 4, "SPI");
             else
-                emitBusNote(once, BUS_NOTE_UNAVAILABLE, 2, "SPI");
+                emitBusNote(once, BUS_NOTE_UNAVAILABLE, 3, "SPI");
         } else if (st == CAN_STATE_NO_PINS || (cs.mode != CAN_BUS_OFF && !canBusClaimed(b))) {
 #if INCLUDE_CAN && !PROFILE_HAS_NATIVE_CAN
             // SPI controller: TX/RX are 0xFF, the pin that can be taken is CS.

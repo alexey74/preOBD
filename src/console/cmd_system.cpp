@@ -951,8 +951,8 @@ static FLASHMEM void diagPrintDetail(const Input* in, const InputProbe* p) {
             msg.control.print(FTXT("no signal"));
             break;
         case DV_NO_BUS:
-            // Set at start-up: a BUS I2C now only counts after SAVE + reboot.
-            msg.control.print(FTXT("no I2C bus at start-up: BUS I2C <n>, SAVE, reboot"));
+            // Selected or declared only counts after SAVE + reboot; BUS I2C says which.
+            msg.control.print(FTXT("I2C bus not running: see BUS I2C, then SAVE and reboot"));
             break;
         case DV_NO_DEVICE:
             if (p->bmeStatus == BME_ST_LOST) {

@@ -29,7 +29,7 @@
 void readMAX6675(Input *ptr) {
     SPIClass* spi = getActiveSPI();
     if (!spi) {
-        msg.debug.error(TAG_SENSOR, "SPI not configured — run 'BUS SPI 0' then SAVE and reboot");
+        msg.debug.error(TAG_SENSOR, "SPI bus not running (see BUS SPI)");
         ptr->value = NAN;
         return;
     }

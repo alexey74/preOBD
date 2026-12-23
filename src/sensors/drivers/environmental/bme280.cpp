@@ -69,7 +69,7 @@ void initBME280(Input* ptr) {
     // Use the active I2C bus from bus_manager
     TwoWire* i2c = getActiveI2C();
     if (!i2c) {
-        msg.debug.error(TAG_SENSOR, "I2C not configured — run 'BUS I2C 0' then SAVE and reboot");
+        msg.debug.error(TAG_SENSOR, "I2C bus not running (see BUS I2C)");
         bme280_setup_result = BME_ST_NO_BUS;
         delete bme280_ptr;
         bme280_ptr = nullptr;

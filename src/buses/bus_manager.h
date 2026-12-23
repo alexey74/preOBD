@@ -182,6 +182,16 @@ SPIClass* acquireSPI();
 bool reportNoSPIBus();
 
 /**
+ * A sensor was just configured and its bus isn't up: say why (#758). None
+ * selected or declared, one that couldn't start this boot, or one that only
+ * starts at the next boot (SAVE + reboot). Doesn't start it: a bus claims its
+ * pins at boot, before any input is loaded. Same episode rule as
+ * reportNoI2CBus().
+ */
+bool reportI2CBusNotRunning();
+bool reportSPIBusNotRunning();
+
+/**
  * The OTHER refusal: a bus WAS named (selected or declared) and could not start.
  *
  * Distinct from reportNo{I2C,SPI}Bus() on purpose — opposite problems, opposite
