@@ -403,8 +403,8 @@ void updateSDLog() {
     //
     // So getWriteError() is not a backstop for removal, only for a card that
     // is present and refusing writes (full, worn out). Platforms whose SD
-    // library exposes no probe (SD_HAS_MEDIA_PROBE 0: ESP32 or any non-Teensy
-    // board with an external card wired in) keep the old exposure.
+    // library exposes no probe (SD_HAS_MEDIA_PROBE 0: STM32) rely on the write
+    // and flush results instead (sd_log_file.cpp).
     if (sink && sink->mounted() && !sink->mediaPresent()) {
         handleCardRemoved();
         return;

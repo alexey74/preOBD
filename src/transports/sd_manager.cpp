@@ -25,6 +25,10 @@
 #include "../core/system_mode.h"
 #include <SPI.h>
 #include "sd_fs.h"   // SD library for this platform (STM32: SDIO)
+#if defined(ESP32)
+#include "ff.h"      // diskio.h uses its types
+#include "diskio.h"  // disk_status(): the removal probe (#335)
+#endif
 #include "../buses/bus_manager.h"   // acquireSPI(): the card mounts on the owned bus (#381)
 #include "../buses/pinctrl/pin_registry.h"  // initSD() mounts only if it owns CS (#594)
 
@@ -189,6 +193,19 @@ static int32_t sdioCardReadyMs() {
 }
 #endif
 
+#if SD_HAS_MEDIA_PROBE
+// One question to the card itself. On the ESP32 the SD library's cardType() is
+// a value cached at mount, so ask FatFs: disk_status() sends CMD13, and an
+// empty slot fails it within about 0.5 s. Drive 0: the card is the only volume.
+static bool sdProbeCard() {
+#if defined(ESP32)
+    return !(disk_status(0) & STA_NOINIT);
+#else
+    return SD.mediaPresent();
+#endif
+}
+#endif
+
 bool sdMediaPresent() {
     // A card that never mounted has nothing to probe — and on Teensy the probe
     // would try a full remount every call in that state, which is expensive and
@@ -204,8 +221,9 @@ bool sdMediaPresent() {
 #if SD_HAS_MEDIA_PROBE
     // Can itself talk to the card, so it belongs inside a widened window.
     WatchdogScope window(SD_WDT_WINDOW_MS, SD_WDT_TAG);
-    if (SD.mediaPresent()) return true;
+    if (sdProbeCard()) return true;
 
+#if !defined(ESP32)   // its library has already asked three times, and latches the failure
     // Second opinion before condemning the card, because the caller's response
     // is terminal for the session and one negative is not trustworthy: on the
     // builtin slot this resolves to a single CMD13, and any transient failure
@@ -213,7 +231,8 @@ bool sdMediaPresent() {
     // negative made the library pull DAT3 low, so the second call reads it low
     // and returns immediately) and self-heals on a live one (a present card
     // holds DAT3 high, so the library remounts and reports present again).
-    if (SD.mediaPresent()) return true;
+    if (sdProbeCard()) return true;
+#endif
 
     sdMediaGone = true;
     return false;

@@ -18,8 +18,9 @@
 
 // Does this platform's SD library expose a cheap liveness probe? Teensy's SD
 // wrapper does (SDClass::mediaPresent(), an SDIO status read on the builtin
-// slot); the stock Arduino and ESP32 libraries do not.
-#if defined(CORE_TEENSY)
+// slot). The ESP32's doesn't, but FatFs under it does: disk_status() asks the
+// card with CMD13 (#335). The stock Arduino and STM32 libraries have neither.
+#if defined(CORE_TEENSY) || defined(ESP32)
     #define SD_HAS_MEDIA_PROBE 1
 #else
     #define SD_HAS_MEDIA_PROBE 0

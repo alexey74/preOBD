@@ -722,7 +722,7 @@ SYSTEM SD JSON
 - `state` is one of:
   - `none`: this board or build has no SD logging (for example a Teensy 4.0 without an SD module wired).
   - `nocard`: no card was found at boot. Cards are only detected at boot, so insert one and restart.
-  - `removed`: the card was pulled while logging. Logging has stopped until a restart. Only Teensy boards can detect a pulled card; elsewhere it shows as `error`.
+  - `removed`: the card was pulled while logging. Logging has stopped until a restart. Teensy and ESP32 boards detect a pulled card; elsewhere it shows as `error`.
   - `off`: no CSV-on-SD output is enabled (`OUTPUT ADD CSV SD`, or `OUTPUT <id> ENABLE`).
   - `error`: logging stopped after write errors (usually a full or failing card), or no log file could be created.
   - `idle`: enabled but not writing, because preOBD is in CONFIG mode or no input is routed to SD.

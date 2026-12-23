@@ -140,7 +140,7 @@ public:
         // is normally already clean when removal is detected.
         WatchdogScope window(SD_WDT_WINDOW_MS, SD_WDT_TAG);
         if (flushFirst) file_.flush();
-        closedBytes_ += file_.position();   // in the handle, no card I/O
+        closedBytes_ += filePosition();     // in the handle, no card I/O
         file_.close();
     }
 
@@ -149,10 +149,17 @@ public:
     // position() is in memory on both platforms. A status poll must not touch
     // the card.
     uint64_t bytesWritten() override {
-        return closedBytes_ + (file_ ? (uint64_t)file_.position() : 0);
+        return closedBytes_ + (file_ ? filePosition() : 0);
     }
 
 private:
+    // The ESP32's position() is ftell(), -1 once the card has failed: that
+    // counted as 4.3 GB written (#335).
+    uint64_t filePosition() {
+        const uint32_t p = (uint32_t)file_.position();
+        return p == 0xFFFFFFFFUL ? 0 : p;
+    }
+
     /**
      * Claim the next unused LOG####.CSV.
      *
