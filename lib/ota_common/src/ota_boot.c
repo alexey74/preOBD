@@ -85,6 +85,7 @@ ota_boot_action_t ota_boot_run(const ota_flash_t *f, uint8_t board_id, uint8_t r
                 r.arg = why;
             } else {
                 r = ota_journal_next(&j, OTA_ST_INSTALLING);
+                r.arg = cur.arg;   /* OTA_ARG_NEEDS_LINK on to TESTING */
                 memcpy(r.hash_a, st.sha256, 8);
                 memcpy(r.hash_b, bk.sha256, 8);
             }
@@ -112,6 +113,7 @@ ota_boot_action_t ota_boot_run(const ota_flash_t *f, uint8_t board_id, uint8_t r
             if (ok && ota_image_check(f, OTA_MEM_INT, OTA_APP_SLOT_ADDR, &app) == OTA_IMG_OK &&
                 memcmp(app.sha256, cur.hash_a, 8) == 0) {
                 r = ota_journal_next(&j, OTA_ST_TESTING);
+                r.arg = cur.arg;
                 record(f, &j, &r);
             } else {
                 start_rollback(f, &j, OTA_R_INSTALL_FAILED, true);

@@ -549,6 +549,13 @@ void setup() {
         Elm327Framed::handleInbound(p, n, &from, sendOnMux);
     });
     setMuxFrameBoundaryHandler([](MuxTransport& from) { Elm327Framed::poll(&from, sendOnMux); });
+#if INCLUDE_OTA
+    // Firmware updates over BLE: 0x20 in, 0x21 out, on the nRF link (M2).
+    setMuxFrameHandler(FRAME_TYPE_OTA_DATA, [](const uint8_t* p, uint16_t n, MuxTransport&) {
+        otaHandleFrame(p, n);
+    });
+    otaSetFramedLink(&hwSerial1, sendOnMux);
+#endif
     RealdashFramed::setSender(sendOnMux, &hwSerial1);   // RealDash on BLE sends on the nRF link
     addMuxResyncHandler(ActionBroadcaster::resync);
     addMuxResyncHandler(LiveValueBroadcaster::resync);

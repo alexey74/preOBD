@@ -35,6 +35,14 @@
 // in the GPIOs you wired. Leave both undefined for a no-op build identical
 // to Phase 2.
 
+// OTA (OTA_PLAN.md §7.3) -- the main MCU's reset line, for the OTA Control
+// op RESET_MCU: the last resort when the MCU stops answering.
+//   PIN_NRF_MCU_RESET: wired to the MCU's NRST. Open drain: an input
+//                      (undriven) except for a 100 ms LOW pulse, and only
+//                      after nothing from the MCU for 10 s.
+// Opt-in like flow control (platformio_local.ini, nrf_mcu_reset); undefined,
+// RESET_MCU is refused.
+
 #else
 #error "board_pins.h: no board defined. Add -DBOARD_ITSYBITSY (or future BOARD_MDBT50Q)."
 #endif

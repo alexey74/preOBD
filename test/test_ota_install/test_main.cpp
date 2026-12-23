@@ -125,6 +125,8 @@ static void run(Scenario sc, long cut) {
 
         if (w == W_NEW) {
             g_res.new_boots++;
+            // The flag the old firmware set rides through to the test boot.
+            if (j.cur.state == OTA_ST_TESTING && !(j.cur.arg & OTA_ARG_NEEDS_LINK)) g_res.app_error = true;
             app_write_config(g_cfg_new);
             if (sc == BAD) continue;   // crashes before confirming
             if (!ota_app_confirm(&kSimFlash, &j)) g_res.app_error = true;
@@ -142,7 +144,7 @@ static void run(Scenario sc, long cut) {
         }
             /* fall through */
         case OTA_ST_BACKUP_READY:
-            if (!ota_app_request_install(&kSimFlash, &j)) { g_res.app_error = true; return; }
+            if (!ota_app_request_install(&kSimFlash, &j, OTA_ARG_NEEDS_LINK)) { g_res.app_error = true; return; }
             continue;   // SYSTEM UPDATE INSTALL resets
         case OTA_ST_ROLLED_BACK:
             ota_app_ack(&kSimFlash, &j);
@@ -159,6 +161,7 @@ static void run(Scenario sc, long cut) {
 static void check_good(long cut) {
     char msg[64];
     snprintf(msg, sizeof msg, "GOOD, cut at op %ld", cut);
+    TEST_ASSERT_EQUAL_MESSAGE(0, g_sim.busy_violations, msg);
     TEST_ASSERT_FALSE_MESSAGE(g_res.stayed, msg);
     TEST_ASSERT_FALSE_MESSAGE(g_res.bad_jump, msg);
     TEST_ASSERT_FALSE_MESSAGE(g_res.app_error, msg);
@@ -175,6 +178,7 @@ static void check_good(long cut) {
 static void check_bad(long cut) {
     char msg[64];
     snprintf(msg, sizeof msg, "BAD, cut at op %ld", cut);
+    TEST_ASSERT_EQUAL_MESSAGE(0, g_sim.busy_violations, msg);
     TEST_ASSERT_FALSE_MESSAGE(g_res.stayed, msg);
     TEST_ASSERT_FALSE_MESSAGE(g_res.bad_jump, msg);
     TEST_ASSERT_FALSE_MESSAGE(g_res.app_error, msg);
@@ -247,7 +251,7 @@ static void test_corrupt_staging_is_refused_and_old_keeps_running() {
     ota_backup_job_t job;
     TEST_ASSERT_TRUE(ota_backup_begin(&kSimFlash, &j, &job));
     while (ota_backup_step(&kSimFlash, &j, &job) == 0) {}
-    TEST_ASSERT_TRUE(ota_app_request_install(&kSimFlash, &j));
+    TEST_ASSERT_TRUE(ota_app_request_install(&kSimFlash, &j, OTA_ARG_NEEDS_LINK));
     g_sim.nor[OTA_NOR_STAGING + 0x8000] ^= 0x40;   // damaged after staging
     TEST_ASSERT_EQUAL(OTA_BOOT_JUMP, ota_boot_run(&kSimFlash, kBoard, 0));
     TEST_ASSERT_EQUAL(W_OLD, which_app());
@@ -271,7 +275,7 @@ static void test_install_needs_a_backup_first() {
     build_world();
     ota_journal_t j;
     ota_journal_load(&kSimFlash, &j);
-    TEST_ASSERT_FALSE(ota_app_request_install(&kSimFlash, &j));   // STAGED, no backup yet
+    TEST_ASSERT_FALSE(ota_app_request_install(&kSimFlash, &j, OTA_ARG_NEEDS_LINK));   // STAGED, no backup yet
 }
 
 // A USB upload after the backup was made: the backup no longer matches what
@@ -294,7 +298,7 @@ void test_usb_upload_after_backup_redoes_the_backup() {
     while (ota_backup_step(&kSimFlash, &j, &job) == 0) {}
     TEST_ASSERT_EQUAL(OTA_ST_BACKUP_READY, j.cur.state);
     TEST_ASSERT_EQUAL_MEMORY(g_other.sha, j.cur.hash_b, 8);
-    TEST_ASSERT_TRUE(ota_app_request_install(&kSimFlash, &j));
+    TEST_ASSERT_TRUE(ota_app_request_install(&kSimFlash, &j, OTA_ARG_NEEDS_LINK));
 }
 
 static void test_corrupt_app_slot_restores_backup_without_touching_config() {

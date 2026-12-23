@@ -131,7 +131,9 @@ void tierStatePoll() {
         // Through the TX ring (atomic, loop-task drain) so the PING can never
         // land inside a frame already on the wire. A full ring just retries
         // next poll.
-        if (uartBridgeSendFrame(FRAME_TYPE_PING, nullptr, 0)) {
+        // loop() task: its own buffer, not uartBridgeSendFrame's shared one,
+        // which a BLE write callback (OTA DATA) may be encoding into.
+        if (uartBridgeSendSmallFrame(FRAME_TYPE_PING, nullptr, 0)) {
             g_resyncRequested = false;
             TIER_LOG("resync PING sent");
         }

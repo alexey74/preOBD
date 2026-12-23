@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Feather STM32F405: optional firmware updates through preOBD's own bootloader, in a second build (`feather_f405_ota`, `SYSTEM UPDATE`): a new firmware is staged while the old one runs, checked before it installs, and rolled back with its configuration if it doesn't confirm itself within three starts; outputs are off for about 20 s while an update installs, and moving a board between the two builds starts its configuration from defaults (save it with `SYSTEM DUMP JSON` first); the plain `feather_f405` build uploads as before
+- Feather STM32F405: optional firmware updates through preOBD's own bootloader, in a second build (`feather_f405_ota`, `SYSTEM UPDATE`): a new firmware is staged over USB or over Bluetooth through the nRF52840 while the old one keeps running, checked before it installs, and rolled back with its configuration if it doesn't confirm itself within three starts (or can't reach the Bluetooth module the old one reached); outputs are off for about 20 s while an update installs, and moving a board between the two builds starts its configuration from defaults (save it with `SYSTEM DUMP JSON` first); the plain `feather_f405` build uploads as before
 
 ## [0.18.0-beta] - 2026-12-07
 

@@ -23,7 +23,7 @@ import time
 
 CHUNK = 64            # 88 base64 chars: the line stays under the 127-char CLI limit
 # The whole line: a partial "next=6" must not be read as offset 6.
-REPLY = re.compile(rb"UPDATE (OK|DONE|ERROR)(?: ([A-Z_]+))?(?: next=(\d+))?\r?\n")
+REPLY = re.compile(rb"UPDATE (OK|WAIT|ERROR)(?: ([A-Z_]+))?(?: next=(\d+))?\r?\n")
 
 
 class Port:
@@ -95,15 +95,36 @@ class Port:
         return pattern.search(self.buf)
 
 
+def wait_checked(port, timeout=30):
+    """After the last byte the board checks the image in the background:
+    poll STATUS until it is staged, or the transfer failed."""
+    end = time.time() + timeout
+    while time.time() < end:
+        out = port.cmd("SYSTEM UPDATE STATUS", 1.0)
+        if re.search(r"State: (STAGED|BACKUP_READY)", out):
+            return True
+        m = re.search(r"Last transfer error: (\S+)", out)
+        if m and "Receiving:" not in out:
+            print("ERROR %s after the last byte" % m.group(1))
+            return False
+        time.sleep(0.3)
+    print("FAIL: not staged within %d s" % timeout)
+    return False
+
+
 def send(port, path):
     data = open(path, "rb").read()
     t0 = time.time()
-    off, lines, last_print = 0, 0, 0
+    off, lines, last_print, waits = 0, 0, 0, 0
     while True:
         chunk = data[off:off + CHUNK]
         if not chunk:
-            print("FAIL: ran out of data at %d without DONE" % off)
-            return False
+            ok = wait_checked(port)
+            dt = time.time() - t0
+            if ok:
+                print("DONE: %d B in %.1f s (%d lines, %d waits, %.1f KB/s), checked and staged"
+                      % (len(data), dt, lines, waits, len(data) / 1024 / dt))
+            return ok
         port.buf = b""
         port.write("SYSTEM UPDATE DATA %d %s" % (off, base64.b64encode(chunk).decode()))
         m = port.until(REPLY, 15)
@@ -112,10 +133,11 @@ def send(port, path):
             print("FAIL: no reply at offset %d: %r" % (off, port.buf[-200:]))
             return False
         kind, reason, nxt = m.group(1), m.group(2), m.group(3)
-        if kind == b"DONE":
-            dt = time.time() - t0
-            print("DONE: %d B in %.1f s (%d lines, %.1f KB/s)" % (len(data), dt, lines, len(data) / 1024 / dt))
-            return True
+        if kind == b"WAIT":              # erasing ahead: send the same offset again
+            waits += 1
+            time.sleep(0.02)
+            off = int(nxt)
+            continue
         if kind == b"ERROR":
             print("ERROR %s at offset %d (next=%s)" % (reason.decode() if reason else "?", off,
                                                       nxt.decode() if nxt else "?"))

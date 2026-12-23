@@ -115,3 +115,40 @@ ota_img_result_t ota_image_check(const ota_flash_t *f, ota_mem_t mem, uint32_t b
     ota_img_result_t r = ota_image_parse(f, mem, base, info);
     return r != OTA_IMG_OK ? r : ota_image_verify(f, mem, base, info);
 }
+
+void ota_verify_begin(ota_verify_job_t *v, ota_mem_t mem, uint32_t base,
+                      const ota_image_info_t *info, uint32_t extra_len) {
+    v->mem = mem;
+    v->base = base;
+    v->off = 0;
+    v->hashed_size = info->hashed_size;
+    v->extra_len = extra_len;
+    ota_sha256_init(&v->img);
+    ota_sha256_init(&v->extra);
+}
+
+bool ota_verify_step(const ota_flash_t *f, ota_verify_job_t *v, const ota_image_info_t *info,
+                     ota_img_result_t *result, uint8_t extra_out[32]) {
+    uint32_t end = v->hashed_size > v->extra_len ? v->hashed_size : v->extra_len;
+    uint32_t stop = v->off + OTA_STEP_BYTES < end ? v->off + OTA_STEP_BYTES : end;
+    uint8_t buf[256];
+    while (v->off < stop) {
+        uint32_t n = stop - v->off < sizeof buf ? stop - v->off : sizeof buf;
+        ota_read(f, v->mem, v->base + v->off, buf, n);
+        if (v->off < v->hashed_size) {
+            uint32_t k = v->hashed_size - v->off < n ? v->hashed_size - v->off : n;
+            ota_sha256_update(&v->img, buf, k);
+        }
+        if (v->off < v->extra_len) {
+            uint32_t k = v->extra_len - v->off < n ? v->extra_len - v->off : n;
+            ota_sha256_update(&v->extra, buf, k);
+        }
+        v->off += n;
+    }
+    if (v->off < end) return false;
+    uint8_t d[32];
+    ota_sha256_final(&v->img, d);
+    *result = memcmp(d, info->sha256, 32) == 0 ? OTA_IMG_OK : OTA_IMG_HASH_MISMATCH;
+    if (v->extra_len && extra_out) ota_sha256_final(&v->extra, extra_out);
+    return true;
+}

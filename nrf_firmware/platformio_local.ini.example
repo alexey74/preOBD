@@ -21,3 +21,8 @@
 ;       -D PIN_NRF_CTS_IN=13
 ; ----------------------------------------------------------------------------
 nrf_flow_control =
+
+; The main MCU's reset line for OTA RESET_MCU (src/board_pins.h): an nRF GPIO
+; wired to the MCU's NRST/RST pin. Omit for no reset pin.
+nrf_mcu_reset =
+    -D PIN_NRF_MCU_RESET=10

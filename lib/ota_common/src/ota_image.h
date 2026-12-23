@@ -14,6 +14,7 @@
 #include <stdint.h>
 
 #include "ota_flash.h"
+#include "ota_hash.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -65,6 +66,29 @@ ota_img_result_t ota_image_verify(const ota_flash_t *f, ota_mem_t mem, uint32_t 
 /* Parse, then verify. */
 ota_img_result_t ota_image_check(const ota_flash_t *f, ota_mem_t mem, uint32_t base,
                                  ota_image_info_t *info);
+
+/*
+ * ota_image_verify in steps, for code that must not block. Optionally also
+ * hashes the first `extra_len` bytes into a second digest (the receiver's
+ * check of the manifest's SHA-256 over the whole file, in the same pass).
+ */
+typedef struct {
+    ota_mem_t    mem;
+    uint32_t     base;
+    uint32_t     off;
+    uint32_t     hashed_size;   /* image digest covers [0, hashed_size) */
+    uint32_t     extra_len;     /* second digest covers [0, extra_len)  */
+    ota_sha256_t img, extra;
+} ota_verify_job_t;
+
+void ota_verify_begin(ota_verify_job_t *v, ota_mem_t mem, uint32_t base,
+                      const ota_image_info_t *info, uint32_t extra_len);
+
+/* Hash up to OTA_STEP_BYTES. False while more remains; true when done, with
+ * the image digest compared against info->sha256 into *result and, if
+ * extra_len was set, the second digest in extra_out. */
+bool ota_verify_step(const ota_flash_t *f, ota_verify_job_t *v, const ota_image_info_t *info,
+                     ota_img_result_t *result, uint8_t extra_out[32]);
 
 #ifdef __cplusplus
 }

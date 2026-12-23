@@ -240,8 +240,14 @@ void MuxTransport::handleFrame(const Frame& f) {
         // ELM327-on-BLE stopped then, and the bytes are dropped (#616).
         dispatchMuxFrameHandler(FRAME_TYPE_HM10, f.payload, f.len, *this);
         break;
+    case FRAME_TYPE_OTA_DATA:
+        // Firmware update ops relayed by the nRF (OTA_PLAN.md §7, M2): to
+        // ota_update.cpp, which answers with 0x21 frames. Nothing registers
+        // when INCLUDE_OTA is off; the frame is then dropped.
+        dispatchMuxFrameHandler(FRAME_TYPE_OTA_DATA, f.payload, f.len, *this);
+        break;
     default:
-        // Status/Alarm/OTA/etc are MCU-originated; clients don't send them.
+        // Status/Alarm/etc are MCU-originated; clients don't send them.
         break;
     }
 }

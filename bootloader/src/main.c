@@ -27,7 +27,7 @@
 #error "BL_BOARD_ID: set the board id (OTA_BOARD_*) in platformio.ini"
 #endif
 
-#define BL_VERSION 1u    /* bump on any change the app may need to know about */
+#define BL_VERSION 2u    /* bump on any change the app may need to know about */
 
 /* Read by the app at 0x08007FC0 (the last 64 bytes of sector 1). */
 typedef struct {
@@ -64,6 +64,7 @@ static void kick(void *ctx) { (void)ctx; hw_watchdog_kick(); }
 
 static const ota_flash_t kFlash = {
     0, hw_int_erase, hw_int_program, hw_int_read, nor_erase, nor_program, nor_read, kick,
+    0, 0,   /* no background erase: the bootloader waits for each one */
 };
 
 /* ---- nothing to boot ---- */

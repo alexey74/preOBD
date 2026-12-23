@@ -79,6 +79,65 @@
 // OTA Data (Write Without Response) — OTA firmware transfer
 #define PREOBD_CHAR_OTA_DATA_UUID     "4f424400-7072-654f-4244-000000000041"
 
+// --- OTA transfer (main-MCU firmware update, OTA_PLAN.md §7, M2) -----------
+// The nRF relays; the main MCU stages the image while it keeps running.
+//
+// OTA Data write  = offset (u32 LE, from the start of firmware.ota) + bytes.
+//                   The nRF sends it on as one 0x20 frame: op DATA + the write.
+// OTA Control write = one op below (BEGIN carries the 64-byte manifest, the
+//                   first 64 bytes of firmware.ota). RESET_MCU is the nRF's own.
+// OTA Control notify = a STATUS (PREOBD_OTA_STATUS_SIZE bytes, below), to the
+//                   central that sent BEGIN; another central's writes get
+//                   BUSY from the nRF, until that central has been gone 30 s.
+//
+// Pacing is go-back-N: keep at most `window` DATA writes unacknowledged past
+// `next`; each STATUS moves `next` on. Window 0 = wait for a STATUS that
+// reopens it (the MCU is clearing flash, or checking the image). On
+// OUT_OF_ORDER, or no STATUS for ~2 s, send QUERY and resume from `next`.
+//
+// UART frames: 0x20 (nRF -> MCU) carries these ops; 0x21 (MCU -> nRF) carries
+// STATUS (relayed as the notify) or LINK_CHECK (answered by the nRF with a
+// 0x20 LINK_OK, never relayed: a new firmware's proof the link works, D2).
+#define PREOBD_OTA_OP_BEGIN       0x01  // + 64-byte manifest: start, or resume the same image
+#define PREOBD_OTA_OP_DATA        0x02  // + offset u32 + bytes (OTA Data, not Control)
+#define PREOBD_OTA_OP_END         0x03  // all sent: report (the check starts by itself)
+#define PREOBD_OTA_OP_ABORT       0x04  // drop the transfer
+#define PREOBD_OTA_OP_QUERY       0x05  // report the state
+#define PREOBD_OTA_OP_LINK_OK     0x06  // nRF -> MCU only: the answer to LINK_CHECK
+#define PREOBD_OTA_OP_RESET_MCU   0x10  // nRF only: pulse the MCU's reset line, honoured
+                                        // only when the MCU sent nothing for 10 s
+
+#define PREOBD_OTA_MSG_STATUS     0x01  // 0x21 payload kinds
+#define PREOBD_OTA_MSG_LINK_CHECK 0x02
+
+// STATUS: { 0x01, op (the op answered; 0 = unprompted), state (the update
+// journal's state, ota_state_t; 0xFF = from the nRF), code, next u32 LE (the
+// offset to send next, as USB's next=), window (u8, DATA writes allowed
+// in flight past next) }
+#define PREOBD_OTA_STATUS_SIZE    9
+
+#define PREOBD_OTA_OK             0   // accepted
+#define PREOBD_OTA_RESUME         1   // BEGIN: the same image, partly received: carry on at next
+#define PREOBD_OTA_BAD_MANIFEST   2
+#define PREOBD_OTA_WRONG_BOARD    3
+#define PREOBD_OTA_TOO_BIG        4
+#define PREOBD_OTA_BUSY           5   // another transfer (USB, or another central), or an install
+#define PREOBD_OTA_OUT_OF_ORDER   6   // a DATA not at next: resend from next
+#define PREOBD_OTA_FLASH_ERROR    7
+#define PREOBD_OTA_HASH_FAIL      8   // complete, but the image didn't check out: dropped
+#define PREOBD_OTA_STAGED         9   // complete and checked; the backup copy follows
+#define PREOBD_OTA_BACKUP_READY   10  // installable: SYSTEM UPDATE INSTALL CONFIRM (CLI)
+#define PREOBD_OTA_NOT_STARTED    11  // DATA with no BEGIN
+#define PREOBD_OTA_OLD_BOOTLOADER 12  // the image needs a newer bootloader
+#define PREOBD_OTA_WAIT           13  // clearing flash or checking (window 0)
+#define PREOBD_OTA_NO_FLASH       14  // this unit can't take updates
+#define PREOBD_OTA_BAD_REQUEST    15  // unknown op or wrong length
+#define PREOBD_OTA_BACKUP_FAILED  16
+#define PREOBD_OTA_REFUSED        17  // nRF: RESET_MCU while the MCU is answering, or no reset pin
+#define PREOBD_OTA_RESET_SENT     18  // nRF: the reset line was pulsed
+#define PREOBD_OTA_NO_LINK        19  // nRF: can't pass the op on (no framed link to the
+                                      // MCU, or its queue is full): retry
+
 // --- Standard Services -------------------------------------------------------
 
 // Nordic UART Service (NUS) — backward compat with BLE terminal apps

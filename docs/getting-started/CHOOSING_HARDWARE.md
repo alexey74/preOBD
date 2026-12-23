@@ -52,9 +52,10 @@ from the Teensy:
   that, uploads reboot the board into DFU on their own.
 - **Firmware updates without a computer are optional:** they need a second
   build, `feather_f405_ota`, which runs behind preOBD's own small bootloader.
-  Over USB it already stages an update with `SYSTEM UPDATE`
-  ([commands](../reference/SERIAL_COMMANDS.md#firmware-update-feather-stm32f405));
-  over BLE through the nRF52840 is on its way. The new firmware is checked
+  It stages an update over USB with `SYSTEM UPDATE`, or over Bluetooth through
+  an nRF52840 coprocessor on Serial1 (framed mode, with flow control)
+  ([commands](../reference/SERIAL_COMMANDS.md#firmware-update-feather-stm32f405)),
+  while preOBD keeps running. The new firmware is checked
   before it's installed and gets three starts to prove itself; otherwise the
   previous firmware and its configuration come back on their own. To switch,
   put the bootloader on once, then the firmware:

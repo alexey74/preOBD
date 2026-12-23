@@ -1479,14 +1479,28 @@ sends it over the USB port, follows the board's replies, and can install it:
 ```bash
 python3 tools/bench/ota_usb.py /dev/ttyACM0 update .pio/build/feather_f405_ota/firmware.ota
 ```
-Each `DATA` line answers `UPDATE OK next=<offset>`, `UPDATE DONE` or `UPDATE
-ERROR <reason> next=<offset>`; `next` is where to carry on, so a transfer cut
-by a reset or a dropped cable resumes instead of starting over.
+Each `DATA` line answers `UPDATE OK next=<offset>`, `UPDATE WAIT
+next=<offset>` (the board is clearing flash for the transfer: send that offset
+again shortly) or `UPDATE ERROR <reason> next=<offset>`; `next` is where to
+carry on, so a transfer cut by a reset or a dropped cable resumes instead of
+starting over. preOBD keeps running throughout, in RUN mode too: each step is
+a few milliseconds, and `STATUS` shows the longest as `Longest pause`.
+
+**Over Bluetooth**, through an nRF52840 on Serial1 in framed mode, the same
+file goes through the nRF's OTA characteristics (formats in the
+[GATT profile](../development/architecture/BLE_GATT_PROFILE.md#ota-firmware-updates)),
+at about 10 KB/s, 40 s for a 390 KB image. `tools/bench/ota_ble.py send
+firmware.ota` does it from a computer; install with `SYSTEM UPDATE INSTALL
+CONFIRM` over the same Bluetooth link or USB. A transfer resumes after a
+dropped link or a reset. One transfer at a time: USB and Bluetooth share it,
+so while one is moving (or moved in the last 30 s) the other is refused with
+`BUSY` for a different file.
 
 **What is checked, and when:**
 - Before anything is written: that the file is for this board and fits.
-- When the last byte is in: the whole image's SHA-256. A corrupt transfer is
-  dropped (`UPDATE ERROR BAD_IMAGE`).
+- After the last byte, in the background: the whole image's SHA-256. `STATUS`
+  shows `State: STAGED` when it passes; a corrupt transfer is dropped and
+  `STATUS` shows `Last transfer error: BAD_IMAGE`.
 - Then, in the background, preOBD copies the firmware it is running to the
   backup slot; `STATUS` says `Backup: ready` when an install can start.
 - A staged firmware installs only on `INSTALL CONFIRM`: a reset or a crash
@@ -1496,7 +1510,11 @@ by a reset or a dropped cable resumes instead of starting over.
 (about 20 s for a 390 KB image) and starts it. **Outputs and relays are off
 for that time**, including a cooling-fan relay. The new firmware confirms
 itself after 30 s up, in one go: **leave it running for 30 s after
-installing**, since switching off, on and cranking count as three starts. If it doesn't (it crashes, hangs or is reset first)
+installing**, since switching off, on and cranking count as three starts.
+If the Bluetooth module answered when you installed, the new firmware must
+also reach it before it confirms (`STATUS` says `waiting for the Bluetooth
+link` meanwhile): an update that breaks the link rolls back. If
+it doesn't (it crashes, hangs or is reset first)
 within three starts, the bootloader restores the previous firmware and the
 configuration it had, and the next `STATUS` (and the boot log) says
 `ROLLED_BACK (NOT_CONFIRMED)`. Your configuration carries over an install

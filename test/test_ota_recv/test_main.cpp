@@ -45,16 +45,32 @@ void setUp() {
 }
 void tearDown() {}
 
-// Send the image from r.received on, `chunk` bytes at a time.
-static ota_rx_result_t send_rest(uint32_t chunk) {
-    ota_rx_result_t res = OTA_RX_OK;
-    while (g_r.active && g_r.received < g_img.total) {
-        uint32_t n = g_img.total - g_r.received < chunk ? g_img.total - g_r.received : chunk;
-        res = ota_recv_data(&kSimFlash, &g_j, &g_r, g_r.received, g_img.data + g_r.received, n, kBoard);
+// The app's loop: poll until the receiver stops erasing (or verifying), or
+// reports an outcome.
+static ota_rx_result_t pump() {
+    while (g_r.active && g_r.phase != OTA_RXP_DATA) {
+        ota_rx_result_t res = ota_recv_poll(&kSimFlash, &g_j, &g_r, kBoard);
         if (res != OTA_RX_OK) return res;
     }
-    return res;
+    return OTA_RX_OK;
 }
+
+// Send `img` from r.received on, `chunk` bytes at a time, polling between
+// sends as the loop would; returns the transfer's outcome.
+static ota_rx_result_t send_img(const Img& img, uint32_t chunk) {
+    for (int guard = 0; guard < 100000; ++guard) {
+        if (!g_r.active) return OTA_RX_NOT_STARTED;
+        ota_rx_result_t p = ota_recv_poll(&kSimFlash, &g_j, &g_r, kBoard);
+        if (p != OTA_RX_OK) return p;
+        if (g_r.phase != OTA_RXP_DATA) continue;
+        uint32_t n = img.total - g_r.received < chunk ? img.total - g_r.received : chunk;
+        ota_rx_result_t res = ota_recv_data(&kSimFlash, &g_j, &g_r, g_r.received,
+                                            img.data + g_r.received, n, kBoard);
+        if (res != OTA_RX_OK && res != OTA_RX_WAIT) return res;
+    }
+    return OTA_RX_FLASH;   // never finished
+}
+static ota_rx_result_t send_rest(uint32_t chunk) { return send_img(g_img, chunk); }
 
 void test_manifest_parse() {
     ota_manifest_t m;
@@ -72,11 +88,24 @@ void test_manifest_parse() {
 
 void test_whole_transfer_stages() {
     TEST_ASSERT_EQUAL(OTA_RX_OK, ota_recv_begin(&kSimFlash, &g_j, &g_r, g_man, kBoard, 1));
+    TEST_ASSERT_EQUAL(OTA_ST_IDLE, g_j.cur.state);        // nothing written yet
+    TEST_ASSERT_EQUAL(0, g_sim.ops);
+    TEST_ASSERT_EQUAL(OTA_RX_OK, pump());                 // manifest stored, slot erased
     TEST_ASSERT_EQUAL(OTA_ST_RECEIVING, g_j.cur.state);
     TEST_ASSERT_EQUAL(OTA_RX_DONE, send_rest(64));
     TEST_ASSERT_EQUAL(OTA_ST_STAGED, g_j.cur.state);
     TEST_ASSERT_EQUAL_MEMORY(g_img.sha, g_j.cur.hash_a, 8);
     TEST_ASSERT_EQUAL_MEMORY(g_img.data, g_sim.nor + OTA_NOR_STAGING, g_img.total);
+    TEST_ASSERT_EQUAL(0, g_sim.busy_violations);
+}
+
+void test_data_waits_while_erasing() {
+    TEST_ASSERT_EQUAL(OTA_RX_OK, ota_recv_begin(&kSimFlash, &g_j, &g_r, g_man, kBoard, 1));
+    TEST_ASSERT_EQUAL(OTA_RX_WAIT, ota_recv_data(&kSimFlash, &g_j, &g_r, 0, g_img.data, 64, kBoard));
+    TEST_ASSERT_EQUAL_UINT32(0, g_r.received);
+    TEST_ASSERT_EQUAL(OTA_RX_OK, pump());
+    TEST_ASSERT_EQUAL(OTA_RX_OK, ota_recv_data(&kSimFlash, &g_j, &g_r, 0, g_img.data, 64, kBoard));
+    TEST_ASSERT_EQUAL(0, g_sim.busy_violations);
 }
 
 void test_refused_before_any_write() {
@@ -97,6 +126,7 @@ void test_refused_before_any_write() {
 
 void test_out_of_order_refused() {
     TEST_ASSERT_EQUAL(OTA_RX_OK, ota_recv_begin(&kSimFlash, &g_j, &g_r, g_man, kBoard, 1));
+    TEST_ASSERT_EQUAL(OTA_RX_OK, pump());
     TEST_ASSERT_EQUAL(OTA_RX_OK, ota_recv_data(&kSimFlash, &g_j, &g_r, 0, g_img.data, 64, kBoard));
     TEST_ASSERT_EQUAL(OTA_RX_BAD_OFFSET,
                       ota_recv_data(&kSimFlash, &g_j, &g_r, 128, g_img.data + 128, 64, kBoard));
@@ -121,14 +151,14 @@ void test_image_for_other_board_refused_at_end() {
     uint8_t m[OTA_MANIFEST_SIZE];
     make_manifest(m, *other, kBoard, 1);
     TEST_ASSERT_EQUAL(OTA_RX_OK, ota_recv_begin(&kSimFlash, &g_j, &g_r, m, kBoard, 1));
-    TEST_ASSERT_EQUAL(OTA_RX_BAD_IMAGE,
-                      ota_recv_data(&kSimFlash, &g_j, &g_r, 0, other->data, other->total, kBoard));
+    TEST_ASSERT_EQUAL(OTA_RX_BAD_IMAGE, send_img(*other, other->total));
     TEST_ASSERT_EQUAL(OTA_ST_IDLE, g_j.cur.state);
     delete other;
 }
 
 void test_resume_after_reset() {
     TEST_ASSERT_EQUAL(OTA_RX_OK, ota_recv_begin(&kSimFlash, &g_j, &g_r, g_man, kBoard, 1));
+    TEST_ASSERT_EQUAL(OTA_RX_OK, pump());
     TEST_ASSERT_EQUAL(OTA_RX_OK, ota_recv_data(&kSimFlash, &g_j, &g_r, 0, g_img.data, 150000, kBoard));
     // Reset: RAM gone, the journal says where the last commit was.
     memset(&g_r, 0, sizeof g_r);
@@ -183,6 +213,7 @@ void test_power_cut_sweep() {
         TEST_ASSERT_TRUE_MESSAGE(transfer_once(-1), "resume after the cut failed");
         TEST_ASSERT_EQUAL(OTA_ST_STAGED, g_j.cur.state);
         TEST_ASSERT_EQUAL_MEMORY(g_img.data, g_sim.nor + OTA_NOR_STAGING, g_img.total);
+        TEST_ASSERT_EQUAL(0, g_sim.busy_violations);
     }
     char msg[64];
     snprintf(msg, sizeof msg, "%ld cut points", total);
@@ -195,6 +226,7 @@ int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_manifest_parse);
     RUN_TEST(test_whole_transfer_stages);
+    RUN_TEST(test_data_waits_while_erasing);
     RUN_TEST(test_refused_before_any_write);
     RUN_TEST(test_out_of_order_refused);
     RUN_TEST(test_corrupt_byte_refused_at_end);

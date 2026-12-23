@@ -24,6 +24,8 @@ struct OtaSim {
     uint32_t rng;
     jmp_buf* cut_jmp;     // where a cut returns to
     bool     int_fails;   // internal erase/program refuse (a worn or protected sector)
+    int      busy_left;   // polls a background NOR erase still reports busy
+    int      busy_violations;   // NOR accesses made while an erase was running
 };
 
 static OtaSim g_sim;
@@ -41,6 +43,7 @@ static bool sim_tick() {
 
 [[noreturn]] static void sim_power_cut() {
     g_sim.cut_at = -1;
+    g_sim.busy_left = 0;   // power-up: no erase running
     longjmp(*g_sim.cut_jmp, 1);
 }
 
@@ -83,7 +86,11 @@ static bool sim_int_program(void*, uint32_t addr, const uint8_t* src, uint32_t l
 static void sim_int_read(void*, uint32_t addr, uint8_t* dst, uint32_t len) {
     memcpy(dst, g_sim.intf + (addr - OTA_INT_FLASH_BASE), len);
 }
+static void sim_nor_access() {
+    if (g_sim.busy_left > 0) ++g_sim.busy_violations;
+}
 static bool sim_nor_erase(void*, uint32_t addr, uint32_t size) {
+    sim_nor_access();
     // One operation per 4 KB sector, like the real part.
     for (uint32_t o = 0; o < size; o += OTA_NOR_SECTOR) {
         if (sim_tick()) sim_tear_erase(g_sim.nor + addr + o, OTA_NOR_SECTOR);
@@ -92,16 +99,31 @@ static bool sim_nor_erase(void*, uint32_t addr, uint32_t size) {
     return true;
 }
 static bool sim_nor_program(void*, uint32_t addr, const uint8_t* src, uint32_t len) {
+    sim_nor_access();
     sim_program(g_sim.nor + addr, src, len);
     return true;
 }
 static void sim_nor_read(void*, uint32_t addr, uint8_t* dst, uint32_t len) {
+    sim_nor_access();
     memcpy(dst, g_sim.nor + addr, len);
+}
+
+// A background erase: the bits change at once (a cut still tears them), and
+// the part then reports busy for two polls, like the real chip for ~45 ms.
+static bool sim_nor_erase_start(void* ctx, uint32_t addr, uint32_t size) {
+    bool ok = sim_nor_erase(ctx, addr, size);
+    g_sim.busy_left = 2;
+    return ok;
+}
+static bool sim_nor_busy(void*) {
+    if (g_sim.busy_left > 0) { --g_sim.busy_left; return true; }
+    return false;
 }
 
 static const ota_flash_t kSimFlash = {
     nullptr, sim_int_erase, sim_int_program, sim_int_read,
     sim_nor_erase, sim_nor_program, sim_nor_read, nullptr,
+    sim_nor_erase_start, sim_nor_busy,
 };
 
 static void sim_reset() {
@@ -111,6 +133,8 @@ static void sim_reset() {
     g_sim.cut_at = -1;
     g_sim.rng = 1;
     g_sim.int_fails = false;
+    g_sim.busy_left = 0;
+    g_sim.busy_violations = 0;
 }
 
 #endif  // OTA_SIM_H

@@ -38,6 +38,15 @@ bool uartBridgeSendFrame(uint8_t type, const uint8_t* payload, uint16_t len);
 // not at all. Returns false if the TX ring is full.
 bool uartBridgeSendPing();
 
+// A small frame (payload <= 16 B) from loop() context: its own buffer, so it
+// can't meet a BLE callback's uartBridgeSendFrame in the shared one. No tier
+// gate, connected or not: only for answering a frame the host sent.
+bool uartBridgeSendSmallFrame(uint8_t type, const uint8_t* payload, uint16_t len);
+
+// millis() of the last byte from the host MCU (framed or not; the name is
+// historical); 0 if none since boot. RESET_MCU's liveness test.
+uint32_t uartBridgeLastHostFrameMs();
+
 // Drop any accumulated RX. Called on BLE disconnect so a stale tail doesn't
 // leak into the next session.
 void uartBridgeResetRx();

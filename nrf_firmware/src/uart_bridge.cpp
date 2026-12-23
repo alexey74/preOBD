@@ -24,6 +24,7 @@
 //   - Outbound: host_uart starts no DMA chunk while PIN_NRF_CTS_IN is HIGH.
 
 #include "uart_bridge.h"
+#include "ota_handler.h"
 
 #include <Arduino.h>
 #include <string.h>
@@ -206,13 +207,20 @@ inline size_t txCapacity() {
     return tail - head - 1;
 }
 
+// Producers run on two tasks: BLE write callbacks (the SoftDevice event
+// task) and loop() (pings, the pending flush, OTA LINK_OK). The copy into the
+// ring is a critical section so one can't interleave with the other: a
+// FreeRTOS one masks only interrupts at or below the kernel's priority, never
+// the SoftDevice's, and lasts one copy (a frame is at most ~520 B).
 size_t enqueueTx(const uint8_t* data, size_t len) {
+    taskENTER_CRITICAL();
     const size_t room = txCapacity();
     const size_t n = (len < room) ? len : room;
     for (size_t i = 0; i < n; ++i) {
         g_tx[g_txHead] = data[i];
         g_txHead = (g_txHead + 1) % kTxRingSize;
     }
+    taskEXIT_CRITICAL();
     return n;
 }
 
@@ -220,12 +228,16 @@ size_t enqueueTx(const uint8_t* data, size_t len) {
 // protocol garbage, so if there's not enough room we refuse the write
 // outright rather than truncate.
 bool enqueueTxAtomic(const uint8_t* data, size_t len) {
-    if (txCapacity() < len) return false;
-    for (size_t i = 0; i < len; ++i) {
-        g_tx[g_txHead] = data[i];
-        g_txHead = (g_txHead + 1) % kTxRingSize;
+    taskENTER_CRITICAL();
+    const bool fits = txCapacity() >= len;
+    if (fits) {
+        for (size_t i = 0; i < len; ++i) {
+            g_tx[g_txHead] = data[i];
+            g_txHead = (g_txHead + 1) % kTxRingSize;
+        }
     }
-    return true;
+    taskEXIT_CRITICAL();
+    return fits;
 }
 
 #if defined(PIN_NRF_RTS_OUT) && defined(PIN_NRF_CTS_IN)
@@ -376,7 +388,10 @@ void stashPayload(NotifyStash& s, NotifyDest dest,
 // destination must not stop the read loop, or a slow webapp text drain
 // starves ELM327 round-trips again (#263). Reading only stops when a frame
 // collides with its own destination's occupied stash.
+volatile uint32_t g_lastHostFrameMs = 0;
+
 bool handleFrame(const Frame& f) {
+    g_lastHostFrameMs = millis() ? millis() : 1;
     switch (f.type) {
     case FRAME_TYPE_PING:
         tierStateOnPingFrame();
@@ -450,8 +465,11 @@ bool handleFrame(const Frame& f) {
         // notify; a dropped notify is refreshed by the host's 5s heartbeat.
         liveHandlerPush(f.payload, f.len);
         return true;
+    case FRAME_TYPE_OTA_ACK:
+        // Firmware update: a STATUS to relay, or a LINK_CHECK to answer.
+        otaHandlerOnHostFrame(f.payload, f.len);
+        return true;
     default:
-        // OTA/etc deferred past MVP scope.
         return true;
     }
 }
@@ -567,7 +585,7 @@ void uartBridgePoll() {
 
     // Abandon a half-received frame whose remaining bytes never came, so the
     // decoder is hunting SYNC again before the next real frame arrives.
-    if ((framed || pinging) && frameDecoderMidFrame(g_decoder) &&
+    if ((framed || pinging || !connected) && frameDecoderMidFrame(g_decoder) &&
         (millis() - g_decoderLastByteMs) >= kDecoderGapMs) {
         frameDecoderReset(g_decoder);
     }
@@ -575,8 +593,23 @@ void uartBridgePoll() {
     while (hostUartAvailable()) {
         const int b = hostUartRead();
         if (b < 0) break;
+        // Any byte from the host shows it alive (RESET_MCU's 10 s rule), a
+        // transparent-mode host's text included, not just a framed one's.
+        g_lastHostFrameMs = millis() ? millis() : 1;
 
-        if (!connected) continue;
+        if (!connected) {
+            // No central: nothing to relay, but the decoder keeps going for
+            // two things. A frame is the host alive (RESET_MCU's 10 s rule),
+            // and a LINK_CHECK is answered: a newly installed firmware needs
+            // that LINK_OK to confirm, with nobody connected (OTA M2, D2). A
+            // host in transparent mode never produces a valid frame.
+            g_decoderLastByteMs = millis();
+            if (frameFeedByte(g_decoder, static_cast<uint8_t>(b), g_frame) == FRAME_READY) {
+                g_lastHostFrameMs = millis() ? millis() : 1;
+                if (g_frame.type == FRAME_TYPE_OTA_ACK) otaHandlerOnHostFrame(g_frame.payload, g_frame.len);
+            }
+            continue;
+        }
 
         if (framed || pinging) {
             g_decoderLastByteMs = millis();
@@ -675,6 +708,16 @@ bool uartBridgeSendPing() {
     return n > 0 && enqueueTxAtomic(frame, n);
 }
 
+bool uartBridgeSendSmallFrame(uint8_t type, const uint8_t* payload, uint16_t len) {
+    // No tier gate: callers answer a frame the host sent, so the host frames.
+    if (len > 16) return false;
+    uint8_t frame[FRAME_HEADER_BYTES + 16 + 1];
+    const size_t n = frameEncode(type, payload, len, frame);
+    return n > 0 && enqueueTxAtomic(frame, n);
+}
+
+uint32_t uartBridgeLastHostFrameMs() { return g_lastHostFrameMs; }
+
 bool uartBridgeSendFrame(uint8_t type, const uint8_t* payload, uint16_t len) {
     if (len > FRAME_MAX_PAYLOAD) return false;
     // Only meaningful once framed mode has resolved; queueing a binary
@@ -683,7 +726,8 @@ bool uartBridgeSendFrame(uint8_t type, const uint8_t* payload, uint16_t len) {
     if (!tierStateIsFramed()) return false;
     // Static scratch buffer rather than ~517 bytes of stack on the BLE
     // event-task context. Safe because all callers are serialized on the
-    // single SoftDevice event task (BLE write callbacks don't preempt each
+    // single SoftDevice event task (loop()-task senders use
+    // uartBridgeSendSmallFrame instead) (BLE write callbacks don't preempt each
     // other), and the encoded frame is fully consumed by enqueueTxAtomic
     // before this function returns.
     static uint8_t s_frameBuf[FRAME_HEADER_BYTES + FRAME_MAX_PAYLOAD + 1];

@@ -33,6 +33,12 @@ typedef struct ota_flash {
     void (*nor_read)(void *ctx, uint32_t addr, uint8_t *dst, uint32_t len);
     /* Feed the watchdog during long work. May be NULL. */
     void (*kick)(void *ctx);
+    /* Optional, for work that must not block (the app's loop): start a NOR
+     * erase (4 KB, or 64 KB aligned) and return; poll nor_busy until false.
+     * No program or read may be issued meanwhile. NULL: nor_erase is used,
+     * and finishes before returning. */
+    bool (*nor_erase_start)(void *ctx, uint32_t addr, uint32_t size);
+    bool (*nor_busy)(void *ctx);
 } ota_flash_t;
 
 typedef enum { OTA_MEM_INT = 0, OTA_MEM_NOR = 1 } ota_mem_t;
@@ -46,6 +52,20 @@ static inline void ota_read(const ota_flash_t *f, ota_mem_t m, uint32_t addr,
 static inline void ota_kick(const ota_flash_t *f) {
     if (f->kick) f->kick(f->ctx);
 }
+
+/* Start an erase in the background if the driver can, else erase now. */
+static inline bool ota_nor_erase_begin(const ota_flash_t *f, uint32_t addr, uint32_t size) {
+    return f->nor_erase_start ? f->nor_erase_start(f->ctx, addr, size)
+                              : f->nor_erase(f->ctx, addr, size);
+}
+
+/* True while a background erase is still running. */
+static inline bool ota_nor_erasing(const ota_flash_t *f) {
+    return f->nor_busy && f->nor_busy(f->ctx);
+}
+
+/* Bytes one background step reads and hashes: a few ms on the F405. */
+#define OTA_STEP_BYTES 2048u
 
 #ifdef __cplusplus
 }

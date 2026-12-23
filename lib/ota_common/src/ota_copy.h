@@ -30,6 +30,9 @@ bool ota_copy_nor_to_int(const ota_flash_t *f, int sector, uint32_t src, uint32_
  */
 bool ota_copy_int_to_nor(const ota_flash_t *f, uint32_t src, uint32_t dst, uint32_t len);
 
+/* The same into NOR already erased (page-aligned dst): no erase, no wait. */
+bool ota_copy_int_to_nor_noerase(const ota_flash_t *f, uint32_t src, uint32_t dst, uint32_t len);
+
 #ifdef __cplusplus
 }
 #endif

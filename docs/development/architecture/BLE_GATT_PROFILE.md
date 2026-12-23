@@ -118,8 +118,8 @@ Defined in `src/outputs/applink/ble_gatt_defs.h`.
 | Alarm Notify | `...0030` | Notify | Push alarm events to client |
 | Relay Control | `...0031` | Read, Write, Notify | Binary relay state and control |
 | Live Values | `...0032` | Read, Notify | Per-input live readings (16-byte `PreobdLiveValue`; display units) |
-| OTA Control | `...0040` | Write, Notify | OTA session coordination |
-| OTA Data | `...0041` | Write Without Response | OTA firmware data transfer |
+| OTA Control | `...0040` | Write, Notify | Main-MCU firmware update: ops and `STATUS` |
+| OTA Data | `...0041` | Write Without Response | Main-MCU firmware update: offset + image bytes |
 
 ### Characteristics — Nordic UART Service (NUS)
 
@@ -424,48 +424,63 @@ Total:  16 bytes
 
 **Characteristics:** OTA Control (`...0040`) + OTA Data (`...0041`)
 
-> **Status: not built, and being replaced.** The main-MCU update now exists for
-> the Feather STM32F405 over USB: the board stages `firmware.ota` into its own
-> SPI flash (`SYSTEM UPDATE DATA`), and its bootloader installs it on
-> `SYSTEM UPDATE INSTALL CONFIRM`, with a rollback if the new firmware doesn't
-> confirm itself. The BLE path will carry the same `firmware.ota` through the
-> nRF, and its byte formats will replace the ones below (which no client or
-> firmware ever implemented) when it is built.
+Updates the **main MCU** (the Feather STM32F405 today) while preOBD keeps
+running. The nRF only relays: the main MCU stages `firmware.ota` (the build's
+own file, a 64-byte manifest and the image) in its SPI flash, checks it, and
+copies the running firmware to a backup; installing is the CLI's
+`SYSTEM UPDATE INSTALL CONFIRM` in CONFIG mode, sent like any command. The nRF's
+own firmware updates through Nordic DFU, never through these characteristics.
+Constants: `PREOBD_OTA_*` in `ble_gatt_defs.h`.
 
-OTA follows a simple session-based protocol:
+**OTA Control write** (with response): one op.
 
-1. **Client → OTA Control (Write):** Start OTA session
-   ```
-   Byte 0: Command (0x01 = START)
-   Bytes 1-4: Total firmware size (uint32_le)
-   Bytes 5-8: CRC32 of firmware image
-   Byte 9: Target (0x00 = nRF coprocessor, 0x01 = main MCU)
-   ```
+| Op | Bytes | Meaning |
+|---|---|---|
+| `BEGIN` | `0x01` + the 64-byte manifest | Start, or resume the same image (`RESUME`) |
+| `END` | `0x03` | Report (the check starts by itself after the last byte) |
+| `ABORT` | `0x04` | Drop the transfer, or a staged image |
+| `QUERY` | `0x05` | Report the state |
+| `RESET_MCU` | `0x10` | The nRF pulses the main MCU's reset line, only if the MCU has sent nothing for 10 s; otherwise `REFUSED` |
 
-2. **nRF → OTA Control (Notify):** ACK/NACK
-   ```
-   Byte 0: Status (0x00 = OK, 0x01 = ERROR, 0x02 = BUSY)
-   Bytes 1-4: Max chunk size (uint32_le)
-   ```
+**OTA Data write** (without response): `offset` (u32 LE, from the start of
+`firmware.ota`, so the first data byte is at 64) + image bytes; at MTU 247 up
+to 240 bytes per write.
 
-3. **Client → OTA Data (Write Without Response):** Firmware chunks
-   ```
-   Bytes 0-1: Chunk sequence number (uint16_le)
-   Bytes 2+: Firmware data (up to MTU-5 bytes)
-   ```
+**OTA Control notify:** a 9-byte `STATUS`, to the central that sent `BEGIN`.
 
-4. **nRF → OTA Control (Notify):** Progress/completion
-   ```
-   Byte 0: Status (0x00 = CHUNK_OK, 0x10 = COMPLETE, 0x20 = CRC_FAIL)
-   Bytes 1-4: Bytes received so far (uint32_le)
-   ```
+```
+Byte 0:    0x01 (STATUS)
+Byte 1:    op answered (0 = unprompted)
+Byte 2:    the update journal's state (IDLE 0, CONFIRMED 1, RECEIVING 2, STAGED 3,
+           BACKUP_READY 4, INSTALL_REQUESTED 5, INSTALLING 6, TESTING 7, ROLLBACK 8,
+           ROLLED_BACK 9); 0xFF = from the nRF, not the main MCU
+Byte 3:    code (below)
+Bytes 4-7: next, u32 LE: the offset to send next
+Byte 8:    window: DATA writes allowed in flight past next
+```
 
-5. **Client → OTA Control (Write):** Finalize
-   ```
-   Byte 0: Command (0x02 = FINALIZE)
-   ```
+Codes: `OK` 0, `RESUME` 1, `BAD_MANIFEST` 2, `WRONG_BOARD` 3, `TOO_BIG` 4,
+`BUSY` 5, `OUT_OF_ORDER` 6, `FLASH_ERROR` 7, `HASH_FAIL` 8, `STAGED` 9,
+`BACKUP_READY` 10, `NOT_STARTED` 11, `OLD_BOOTLOADER` 12, `WAIT` 13,
+`NO_FLASH` 14, `BAD_REQUEST` 15, `BACKUP_FAILED` 16, `REFUSED` 17,
+`RESET_SENT` 18, `NO_LINK` 19.
 
-For main MCU OTA: the nRF coprocessor receives firmware over BLE, then transfers it to the main MCU over UART using a separate bootloader protocol (platform-specific).
+**A client's loop (go-back-N):**
+1. Write `BEGIN`. `OK` or `RESUME` gives `next`; the window is 0 at first (the
+   board clears flash for the image).
+2. Wait for a `STATUS` with a window above 0, then keep at most `window` writes
+   past the last `next` heard. The board acknowledges every ~1 KB.
+3. On `OUT_OF_ORDER` (a write was lost), or no `STATUS` for ~2 s, carry on
+   from `next` (send `QUERY` if nothing comes). On `NOT_STARTED` (the board
+   reset), send `BEGIN` again: it resumes.
+4. After the last byte the window closes while the board checks the image:
+   `STAGED`, then `BACKUP_READY` arrive unprompted. Then send the install
+   command on the CLI.
+
+**One transfer, one central:** another central's OTA writes get `BUSY` (state
+`0xFF`) until the bound central has been disconnected for 30 s; the same device
+reconnecting carries on at once. A transfer over USB holds the board against a
+different image the same way. Bench client: `tools/bench/ota_ble.py`.
 
 ## Coprocessor UART Protocol
 
@@ -494,8 +509,8 @@ Last byte:  CRC8 of bytes 1 through end of payload
 | `0x05` | MCU → nRF | Relay state change |
 | `0x06` | MCU → nRF | Live input value (16-byte binary per input) |
 | `0x10` | nRF → MCU | Connection event (connect/disconnect) |
-| `0x20` | nRF → MCU | OTA data for main MCU |
-| `0x21` | MCU → nRF | OTA ACK/progress |
+| `0x20` | nRF → MCU | Main-MCU firmware update op (OTA Control/Data relayed; `LINK_OK`) |
+| `0x21` | MCU → nRF | Firmware update `STATUS` (relayed as the notify) or `LINK_CHECK` |
 | `0xFF` | Both | Ping/keepalive |
 
 ### Backward Compatibility

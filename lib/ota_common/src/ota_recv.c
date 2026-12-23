@@ -36,9 +36,22 @@ static bool busy_state(uint8_t s) {
            s == OTA_ST_TESTING || s == OTA_ST_ROLLBACK;
 }
 
+/* Erase from `from` (4 KB aligned) to the end of the image, in the background. */
+static void start_erasing(ota_recv_t *r, uint32_t from) {
+    r->erase_at = from;
+    r->erase_end = (r->man.length + OTA_NOR_SECTOR - 1u) & ~(OTA_NOR_SECTOR - 1u);
+    r->phase = OTA_RXP_ERASING;
+    r->active = true;
+}
+
+static void stop(ota_recv_t *r) {
+    r->active = false;
+    r->phase = OTA_RXP_IDLE;
+}
+
 bool ota_recv_resume(const ota_flash_t *f, const ota_journal_t *j, ota_recv_t *r) {
     uint8_t raw[OTA_MANIFEST_SIZE];
-    r->active = false;
+    stop(r);
     if (j->cur.state != OTA_ST_RECEIVING) return false;
     f->nor_read(f->ctx, OTA_NOR_MANIFEST, raw, sizeof raw);
     if (!ota_manifest_parse(raw, &r->man) || memcmp(r->man.sha256, j->cur.hash_a, 8) != 0 ||
@@ -46,7 +59,7 @@ bool ota_recv_resume(const ota_flash_t *f, const ota_journal_t *j, ota_recv_t *r
         return false;
     }
     r->received = j->cur.arg;
-    r->active = true;
+    start_erasing(r, r->received);   /* past the commit may be part-written */
     return true;
 }
 
@@ -54,76 +67,80 @@ ota_rx_result_t ota_recv_begin(const ota_flash_t *f, ota_journal_t *j, ota_recv_
                                const uint8_t manifest[OTA_MANIFEST_SIZE],
                                uint8_t board_id, uint16_t bootloader_version) {
     ota_manifest_t m;
-    uint8_t back[OTA_MANIFEST_SIZE];
     if (!ota_manifest_parse(manifest, &m)) return OTA_RX_BAD_MANIFEST;
     if (m.board_id != board_id) return OTA_RX_WRONG_BOARD;
     if (m.length > OTA_SLOT_SIZE) return OTA_RX_TOO_BIG;
     if (m.min_bootloader > bootloader_version) return OTA_RX_OLD_BOOTLOADER;
     if (busy_state(j->cur.state)) return OTA_RX_BUSY;
 
-    /* The same image, interrupted: carry on from the last commit. */
+    /* The same image already under way (the sender reconnected): carry on
+     * where it is. */
+    if (r->active && j->cur.state == OTA_ST_RECEIVING &&
+        memcmp(r->man.sha256, m.sha256, 32) == 0 && r->man.length == m.length) {
+        return OTA_RX_OK;
+    }
+    /* The same image, interrupted by a reset: carry on from the last commit. */
     if (ota_recv_resume(f, j, r) && memcmp(r->man.sha256, m.sha256, 32) == 0 &&
         r->man.length == m.length) {
         return OTA_RX_OK;
     }
 
-    r->active = false;
-    if (!f->nor_erase(f->ctx, OTA_NOR_MANIFEST, OTA_NOR_SECTOR) ||
-        !f->nor_program(f->ctx, OTA_NOR_MANIFEST, manifest, OTA_MANIFEST_SIZE)) {
-        return OTA_RX_FLASH;
-    }
-    f->nor_read(f->ctx, OTA_NOR_MANIFEST, back, sizeof back);
-    if (memcmp(back, manifest, sizeof back) != 0) return OTA_RX_FLASH;
-
-    ota_rec_t rec = ota_journal_next(j, OTA_ST_RECEIVING);
-    memcpy(rec.hash_a, m.sha256, 8);
-    memset(rec.hash_b, 0, 8);
-    rec.arg = 0;
-    if (!ota_journal_append(f, j, &rec)) return OTA_RX_FLASH;
+    /* A new image: ota_recv_poll stores the manifest and records RECEIVING.
+     * Until then the journal (and any staged image) is as it was. */
+    stop(r);
+    memcpy(r->raw, manifest, OTA_MANIFEST_SIZE);
     r->man = m;
     r->received = 0;
+    r->erase_started = false;
+    r->phase = OTA_RXP_MANIFEST;
     r->active = true;
     return OTA_RX_OK;
 }
 
-static bool hash_matches(const ota_flash_t *f, const ota_recv_t *r) {
-    ota_sha256_t c;
-    uint8_t buf[256], out[32];
-    ota_sha256_init(&c);
-    for (uint32_t o = 0; o < r->man.length; o += sizeof buf) {
-        uint32_t n = r->man.length - o < sizeof buf ? r->man.length - o : sizeof buf;
-        f->nor_read(f->ctx, OTA_NOR_STAGING + o, buf, n);
-        ota_sha256_update(&c, buf, n);
-        if ((o & 0x3FFFu) == 0) ota_kick(f);
+/* OTA_RXP_MANIFEST: erase its sector in the background, then program it and
+ * record RECEIVING. False on a flash failure. */
+static bool store_manifest(const ota_flash_t *f, ota_journal_t *j, ota_recv_t *r) {
+    if (!r->erase_started) {
+        r->erase_started = true;
+        return ota_nor_erase_begin(f, OTA_NOR_MANIFEST, OTA_NOR_SECTOR);
     }
-    ota_sha256_final(&c, out);
-    return memcmp(out, r->man.sha256, 32) == 0;
+    if (ota_nor_erasing(f)) return true;
+    uint8_t back[OTA_MANIFEST_SIZE];
+    if (!f->nor_program(f->ctx, OTA_NOR_MANIFEST, r->raw, OTA_MANIFEST_SIZE)) return false;
+    f->nor_read(f->ctx, OTA_NOR_MANIFEST, back, sizeof back);
+    if (memcmp(back, r->raw, sizeof back) != 0) return false;
+    ota_rec_t rec = ota_journal_next(j, OTA_ST_RECEIVING);
+    memcpy(rec.hash_a, r->man.sha256, 8);
+    memset(rec.hash_b, 0, 8);
+    rec.arg = 0;
+    if (!ota_journal_append(f, j, &rec)) return false;
+    start_erasing(r, 0);
+    return true;
+}
+
+static void record_idle(const ota_flash_t *f, ota_journal_t *j) {
+    ota_rec_t rec = ota_journal_next(j, OTA_ST_IDLE);
+    ota_journal_append(f, j, &rec);
 }
 
 ota_rx_result_t ota_recv_data(const ota_flash_t *f, ota_journal_t *j, ota_recv_t *r,
                               uint32_t offset, const uint8_t *data, uint32_t len,
                               uint8_t board_id) {
-    if (!r->active || j->cur.state != OTA_ST_RECEIVING) return OTA_RX_NOT_STARTED;
+    (void)board_id;
+    if (r->active && r->phase != OTA_RXP_DATA) return OTA_RX_WAIT;
+    if (!r->active || r->phase != OTA_RXP_DATA || j->cur.state != OTA_ST_RECEIVING) return OTA_RX_NOT_STARTED;
     if (offset != r->received) return OTA_RX_BAD_OFFSET;
     if (len > r->man.length - r->received) return OTA_RX_TOO_BIG;
 
     while (len) {
         uint32_t at = r->received;
-        /* Erase each 4 KB sector as the data reaches it (a resume restarts at
-         * a 64 KB commit, so the partly written sector is erased again). */
-        if ((at % OTA_NOR_SECTOR) == 0 &&
-            !f->nor_erase(f->ctx, OTA_NOR_STAGING + at, OTA_NOR_SECTOR)) {
-            return OTA_RX_FLASH;
-        }
-        uint32_t n = OTA_NOR_SECTOR - (at % OTA_NOR_SECTOR);
+        /* At most one 256-byte page per program, as the part requires. */
+        uint32_t n = 256u - (at % 256u);
         if (n > len) n = len;
         uint8_t back[256];
-        for (uint32_t o = 0; o < n; o += sizeof back) {
-            uint32_t m = n - o < sizeof back ? n - o : sizeof back;
-            if (!f->nor_program(f->ctx, OTA_NOR_STAGING + at + o, data + o, m)) return OTA_RX_FLASH;
-            f->nor_read(f->ctx, OTA_NOR_STAGING + at + o, back, m);
-            if (memcmp(back, data + o, m) != 0) return OTA_RX_FLASH;
-        }
+        if (!f->nor_program(f->ctx, OTA_NOR_STAGING + at, data, n)) return OTA_RX_FLASH;
+        f->nor_read(f->ctx, OTA_NOR_STAGING + at, back, n);
+        if (memcmp(back, data, n) != 0) return OTA_RX_FLASH;
         r->received += n;
         data += n;
         len -= n;
@@ -136,22 +153,58 @@ ota_rx_result_t ota_recv_data(const ota_flash_t *f, ota_journal_t *j, ota_recv_t
 
     if (r->received < r->man.length) return OTA_RX_OK;
 
-    r->active = false;
-    if (!hash_matches(f, r)) {
-        ota_rec_t rec = ota_journal_next(j, OTA_ST_IDLE);
-        ota_journal_append(f, j, &rec);
+    /* All in: parse now (header + trailer, cheap), hash in the background. */
+    if (ota_image_parse(f, OTA_MEM_NOR, OTA_NOR_STAGING, &r->info) != OTA_IMG_OK ||
+        r->info.total_size != r->man.length) {
+        stop(r);
+        record_idle(f, j);
         return OTA_RX_BAD_IMAGE;
     }
-    if (ota_app_mark_staged(f, j, board_id) != OTA_R_NONE) {
-        ota_rec_t rec = ota_journal_next(j, OTA_ST_IDLE);
-        ota_journal_append(f, j, &rec);
-        return OTA_RX_BAD_IMAGE;
+    ota_verify_begin(&r->vj, OTA_MEM_NOR, OTA_NOR_STAGING, &r->info, r->man.length);
+    r->phase = OTA_RXP_VERIFYING;
+    return OTA_RX_OK;
+}
+
+ota_rx_result_t ota_recv_poll(const ota_flash_t *f, ota_journal_t *j, ota_recv_t *r,
+                              uint8_t board_id) {
+    if (!r->active) return OTA_RX_OK;
+    if (r->phase == OTA_RXP_MANIFEST) {
+        if (store_manifest(f, j, r)) return OTA_RX_OK;
+        stop(r);
+        return OTA_RX_FLASH;
     }
-    return OTA_RX_DONE;
+    if (r->phase == OTA_RXP_ERASING) {
+        if (ota_nor_erasing(f)) return OTA_RX_OK;
+        if (r->erase_at >= r->erase_end) {
+            r->phase = OTA_RXP_DATA;
+            return OTA_RX_OK;
+        }
+        uint32_t left = r->erase_end - r->erase_at;
+        uint32_t size = ((r->erase_at % 0x10000u) == 0 && left >= 0x10000u) ? 0x10000u : OTA_NOR_SECTOR;
+        if (!ota_nor_erase_begin(f, OTA_NOR_STAGING + r->erase_at, size)) {
+            stop(r);   /* RECEIVING stays: a BEGIN or a reset resumes */
+            return OTA_RX_FLASH;
+        }
+        r->erase_at += size;
+        return OTA_RX_OK;
+    }
+    if (r->phase == OTA_RXP_VERIFYING) {
+        ota_img_result_t res;
+        uint8_t file_sha[32];
+        if (!ota_verify_step(f, &r->vj, &r->info, &res, file_sha)) return OTA_RX_OK;
+        stop(r);
+        if (res != OTA_IMG_OK || memcmp(file_sha, r->man.sha256, 32) != 0 ||
+            ota_app_mark_staged_info(f, j, &r->info, board_id) != OTA_R_NONE) {
+            record_idle(f, j);
+            return OTA_RX_BAD_IMAGE;
+        }
+        return OTA_RX_DONE;
+    }
+    return OTA_RX_OK;
 }
 
 bool ota_recv_abort(const ota_flash_t *f, ota_journal_t *j, ota_recv_t *r) {
-    r->active = false;
+    stop(r);
     uint8_t s = j->cur.state;
     if (busy_state(s)) return false;
     if (s != OTA_ST_RECEIVING && s != OTA_ST_STAGED && s != OTA_ST_BACKUP_READY) return true;
@@ -172,6 +225,7 @@ const char *ota_rx_result_name(ota_rx_result_t r) {
     case OTA_RX_BAD_OFFSET:     return "BAD_OFFSET";
     case OTA_RX_FLASH:          return "FLASH";
     case OTA_RX_BAD_IMAGE:      return "BAD_IMAGE";
+    case OTA_RX_WAIT:           return "WAIT";
     }
     return "?";
 }

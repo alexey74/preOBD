@@ -57,6 +57,12 @@ typedef struct {
     uint8_t  hash_b[8]; /* SHA-256 prefix of the running/backup image      */
 } ota_rec_t;
 
+/* arg of INSTALL_REQUESTED, carried by the bootloader (v2 on) into INSTALLING
+ * and TESTING: the firmware that asked had a live nRF link, so the new one
+ * confirms only once it has one too (OTA_PLAN.md M2, D2). A v1 bootloader
+ * drops it, and the new firmware then confirms on time alone. */
+#define OTA_ARG_NEEDS_LINK 0x1u
+
 typedef struct {
     ota_rec_t cur;      /* current state (IDLE, seq 0 if the journal is empty) */
     uint32_t  active;   /* NOR address of the sector holding cur              */

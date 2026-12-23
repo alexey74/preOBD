@@ -306,6 +306,10 @@ transports -> core          # was storage -> core (4; now from sd_manager.cpp):
                             #   core/transport_interface.h and core/watchdog.h
                             #   (message_router itself moved into core/ in #418).
                             # was inside core/ (2 site(s))
+transports -> outputs       # OTA M2 -- ota_update.cpp reads the OTA wire constants
+                            #   (PREOBD_OTA_*) from outputs/applink/ble_gatt_defs.h, the one
+                            #   header the nRF tree is generated from (sync_gatt_defs.py).
+                            #   Constants only; a copy in transports/ would drift. (1 site)
 
 # ---------------------------------------------------------------------------
 # FORMATS -- ARCHITECTURE.md §14.10: outputs/formats/ may not include hal/ or

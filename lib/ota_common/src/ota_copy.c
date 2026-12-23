@@ -36,6 +36,18 @@ bool ota_copy_nor_to_int(const ota_flash_t *f, int sector, uint32_t src, uint32_
     return true;
 }
 
+bool ota_copy_int_to_nor_noerase(const ota_flash_t *f, uint32_t src, uint32_t dst, uint32_t len) {
+    uint8_t buf[CHUNK], back[CHUNK];
+    for (uint32_t o = 0; o < len; o += CHUNK) {
+        uint32_t n = len - o < CHUNK ? len - o : CHUNK;
+        f->int_read(f->ctx, src + o, buf, n);
+        if (!f->nor_program(f->ctx, dst + o, buf, n)) return false;
+        f->nor_read(f->ctx, dst + o, back, n);
+        if (memcmp(buf, back, n) != 0) return false;
+    }
+    return true;
+}
+
 bool ota_copy_int_to_nor(const ota_flash_t *f, uint32_t src, uint32_t dst, uint32_t len) {
     uint8_t buf[CHUNK], back[CHUNK];
     for (uint32_t o = 0; o < len; o += CHUNK) {

@@ -9,6 +9,7 @@
 #include <stdint.h>
 
 #include "ota_flash.h"
+#include "ota_image.h"
 #include "ota_journal.h"
 
 #ifdef __cplusplus
@@ -27,6 +28,11 @@ bool ota_app_ack(const ota_flash_t *f, ota_journal_t *j);
  */
 ota_reason_t ota_app_mark_staged(const ota_flash_t *f, ota_journal_t *j, uint8_t board_id);
 
+/* The same, for an image already verified (info from ota_image_parse, its
+ * hash checked): no second pass over the image. */
+ota_reason_t ota_app_mark_staged_info(const ota_flash_t *f, ota_journal_t *j,
+                                      const ota_image_info_t *st, uint8_t board_id);
+
 /*
  * At boot: BACKUP_READY whose backup isn't the running image (someone flashed
  * over USB since) goes back to STAGED, so the new running image is backed up
@@ -34,18 +40,23 @@ ota_reason_t ota_app_mark_staged(const ota_flash_t *f, ota_journal_t *j, uint8_t
  */
 bool ota_app_recheck_backup(const ota_flash_t *f, ota_journal_t *j);
 
-/* Background copy of the running image to the NOR backup slot, in steps. */
+/* Background copy of the running image to the NOR backup slot, in short
+ * steps: start a 4 KB erase, see it finish, program 1 KB, or hash
+ * OTA_STEP_BYTES of the copy at the end. */
 typedef struct {
-    bool     active;
-    uint32_t off;
-    uint32_t total;
+    bool             active;
+    uint8_t          phase;     /* internal */
+    uint32_t         off;       /* bytes copied            */
+    uint32_t         total;
+    ota_image_info_t app;       /* the running image       */
+    ota_verify_job_t vj;
 } ota_backup_job_t;
 
 /* Start the copy; requires STAGED and an intact app slot. */
 bool ota_backup_begin(const ota_flash_t *f, const ota_journal_t *j, ota_backup_job_t *job);
 
 /*
- * Copy one 4 KB piece. Returns 0 while more remains, 1 when the backup is
+ * One short step. Returns 0 while more remains, 1 when the backup is
  * complete, verified and BACKUP_READY recorded, -1 on failure (start again).
  */
 int ota_backup_step(const ota_flash_t *f, ota_journal_t *j, ota_backup_job_t *job);
@@ -53,9 +64,10 @@ int ota_backup_step(const ota_flash_t *f, ota_journal_t *j, ota_backup_job_t *jo
 /*
  * SYSTEM UPDATE INSTALL: requires BACKUP_READY for the running image. Copies
  * the config sectors to NOR and records INSTALL_REQUESTED; the caller then
- * resets. False if the state or the backup isn't right.
+ * resets. False if the state or the backup isn't right. `arg` goes in the
+ * record (OTA_ARG_NEEDS_LINK, or 0).
  */
-bool ota_app_request_install(const ota_flash_t *f, ota_journal_t *j);
+bool ota_app_request_install(const ota_flash_t *f, ota_journal_t *j, uint32_t arg);
 
 #ifdef __cplusplus
 }

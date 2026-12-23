@@ -166,7 +166,7 @@ so the deltas below are unaffected. CCM is unused.
 | `SUPPORTS_SERIAL_OUTPUT` | −456 B | 0 | |
 | `SUPPORTS_RELAY_OUTPUT` | −408 B | 0 | |
 | `SUPPORTS_REALDASH` | −288 B | 0 | |
-| `SUPPORTS_OTA` | −11,288 B | −248 B | only in the `feather_f405_ota` build (`OTA_LAYOUT`); figures are that build against `feather_f405` (measured 2026-12-09): receiver, journal, SHA-256, SPI flash driver, `SYSTEM UPDATE`, the two-copy config store. The bootloader is separate: 6.5 KB of its own 32 KB |
+| `SUPPORTS_OTA` | −14,296 B | −1,000 B | only in the `feather_f405_ota` build (`OTA_LAYOUT`); figures are that build against `feather_f405` (measured 2026-12-09, M2): receiver, journal, SHA-256 (two running hashes for the sliced checks), SPI flash driver, `SYSTEM UPDATE`, staging over BLE, the two-copy config store. The bootloader is separate: 6.5 KB of its own 32 KB |
 
 Negative = saved by commenting the line out of `boards/feather_f405/board.h`.
 

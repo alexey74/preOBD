@@ -27,7 +27,9 @@ static int g_decoderResets = 0;
 void uartBridgeDecoderReset() { ++g_decoderResets; }
 // Resync PINGs go through the TX ring; accepted unless a test says otherwise.
 static bool g_txRingAccepts = true;
-bool uartBridgeSendFrame(uint8_t type, const uint8_t*, uint16_t) {
+// The resync PING goes out from loop() through its own buffer (OTA M2: not the
+// BLE task's shared one), same TX ring.
+bool uartBridgeSendSmallFrame(uint8_t type, const uint8_t*, uint16_t) {
     if (!g_txRingAccepts) return false;
     if (type == 0xFF) ++g_pingsWritten;
     return true;

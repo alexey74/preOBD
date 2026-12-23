@@ -173,4 +173,5 @@ void loop() {
     uartBridgePoll();
     alarmHandlerPoll();  // retry any alarm notify a full HVN queue deferred
     dfuTriggerPoll();
+    otaHandlerPoll();    // OTA binding expiry, LINK_OK, RESET_MCU pulse
 }
