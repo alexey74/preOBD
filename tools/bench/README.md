@@ -37,6 +37,8 @@
 | `unknown_sensor.py` | #732: an input whose saved sensor the build doesn't have. **Needs a bench-only image** with that sensor's `nameHash` changed (build, copy the hex, revert; never commit). `LOAD` names the pin, `LIST INPUTS`/`INFO`/`RULE LIST` show `---`, the rule isn't ACTIVE. Never SAVEs; flash the normal image back after. |
 | `console_loopback.py` | #716: a console port that hears its own output must not reset the board. **Needs that port's TX jumpered to its RX** (default SERIAL8 on a Teensy 4.1, 34-35). Makes it the console secondary with a CSV output, RUN, then USB must answer VERSION for 20 s; reboots to discard, never SAVEs. |
 | `esp32_button.py` | The user button on the S3, with a person pressing: polls `ALARM STATUS` and prints the acknowledge (short press), `Display toggled` (long press) and a boot into CONFIG (held through a RST tap). Needs a Rule that alarms. Sends only `ALARM STATUS`. |
+| `esp32_session.py` | #721: holds the S3's console port open on the Pi (every open resets the board, so RAM-only changes would be lost between one-shot scripts). Reads command lines from a FIFO, appends everything the board prints to a log, each line stamped with seconds since open. Sends only what you write; `__quit__` stops it. |
+| `esp32_load.py` | #721: BLE load from the Mac against the S3's built-in BLE (HM-10 layout): one connection, a rotation of read-only CLI commands, and the round trip for each plus min/median/max and drops. Needs the console secondary on `ESP32_BT` (RAM only) and no ELM327 output on it. Never SAVEs. |
 
 **Long-running holders are started by a person, in their own terminal, and left
 running.** A session or script checks for them (`pgrep -f obdlink_daemon`,

@@ -954,6 +954,18 @@ static FLASHMEM bool admitInputRecord(JsonObject& inputObj, uint8_t index, bool 
         return false;
     }
 
+    // The sensor must be able to read the pin (#740): an analog sensor on a pin
+    // with no ADC is refused here, as SET refuses it. Judged before anything is
+    // written, like the check above.
+    if (!canImportRecord && !sensorFitsPin(sensorIdx, pin)) {
+        msg.control.print(F("ERROR: Failed to import input "));
+        msg.control.print(index);
+        msg.control.print(F(" (pin "));
+        msg.control.print(pin);
+        msg.control.println(F(") - the sensor needs an analog pin, and this one isn't"));
+        return false;
+    }
+
     // Resolve the sensor here rather than inside setInputSensor(): an unknown
     // sensor index is that function's ONLY failure mode, so pre-checking it is
     // what makes the commit phase below infallible. The resolved SensorInfo also
@@ -1110,7 +1122,6 @@ static FLASHMEM bool commitInputRecord(JsonObject& inputObj, uint8_t index, cons
     // ===== COMMIT - from here on nothing may fail =====
     // Use input manager functions to properly configure the input
     // This ensures all function pointers and calibration are wired correctly
-    extern bool setInputApplication(uint8_t pin, uint8_t appIndex);
     extern bool setInputSensor(uint8_t pin, uint8_t sensorIndex);
     extern bool setInputUnits(uint8_t pin, uint8_t unitsIndex);
     extern bool setInputAbbr(uint8_t pin, const char* abbr);
@@ -1148,7 +1159,9 @@ static FLASHMEM bool commitInputRecord(JsonObject& inputObj, uint8_t index, cons
         // does; the record's own fields (obd2 only when set) re-apply below.
         slotReady = createCanImportInput(pin) != nullptr;
     } else {
-        slotReady = setInputApplication(pin, appIdx);
+        // The record's sensor goes in directly: the preset's default may not
+        // fit the pin (#740), and the record's was judged above.
+        slotReady = setInputApplication(pin, appIdx, sensorIdx);
     }
     if (!slotReady) {
         msg.control.print(F("ERROR: Failed to import input "));

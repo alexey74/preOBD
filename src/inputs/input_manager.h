@@ -108,7 +108,12 @@ inline CanImportRuleAction canImportRuleAction(bool hasRules, uint8_t appIndex, 
 //
 // On `true` the input exists, is populated from the preset, and has a valid
 // readFunction installed by setInputSensor().
-bool setInputApplication(uint8_t pin, uint8_t appIndex);
+//
+// `sensorIndex` (0 = the preset's default) is the sensor installed. Pass the
+// sensor you mean rather than calling setInputSensor() after: the default may
+// not fit the pin (an analog sender on a pin with no ADC, #740) and is then
+// refused, with nothing changed.
+bool setInputApplication(uint8_t pin, uint8_t appIndex, uint8_t sensorIndex = 0);
 // The units an input measuring `type` starts in: the device default for that
 // quantity (SYSTEM UNITS: temperature, pressure, elevation, speed), else
 // `fallback` (the preset's or PID row's own unit), else the first registry
@@ -120,6 +125,13 @@ uint8_t preferredUnitsFor(MeasurementType type, uint8_t fallback);
 // unit. 0 for an unknown application.
 uint8_t preferredUnitsForApplication(uint8_t appIndex);
 bool setInputSensor(uint8_t pin, uint8_t sensorIndex);
+// Whether `sensorIndex` can read `pin` (#740): a sensor that reads a voltage
+// (PIN_ANALOG with a read function) needs one of the board's analog pins
+// (board_pins.h). Silent; setInputApplication()/setInputSensor() refuse with
+// printSensorPinRefusal()'s text, and an EEPROM load keeps such an input but
+// doesn't read it.
+bool sensorFitsPin(uint8_t sensorIndex, uint8_t pin);
+void printSensorPinRefusal(uint8_t sensorIndex, uint8_t pin);
 bool setInputAbbr(uint8_t pin, const char* abbr);
 bool setInputDisplayName(uint8_t pin, const char* displayName);
 // Refuses (false, no message) an unknown index or a unit of another

@@ -269,7 +269,7 @@ The tool ensures sensor pin type requirements match the assigned pin:
 ❌ Sensor MAX6675 requires a digital pin, but A0 is an analog pin
    → Solution: Use digital pin like 6 or 7
 
-❌ Sensor VDO_120C_TABLE requires an analog pin, but 6 is a digital pin
+❌ ERROR: VDO_120C_TABLE needs an analog pin; 6 is not one on this board (analog pins: A0-A15)
    → Solution: Use analog pin like A0 or A1
 
 ❌ I2C sensor must use 'I2C' as pin (not 20)
@@ -365,23 +365,26 @@ Input 4: Pin 2,  Application ENGINE_RPM,   Sensor W_PHASE_RPM    (PIN_DIGITAL)
 
 ## Troubleshooting Pin Errors
 
-### Problem: "Sensor requires analog pin, but X is digital"
+### Problem: "needs an analog pin; X is not one on this board"
 
-**Cause:** You assigned a digital pin (e.g., `6`) to a sensor requiring analog input (e.g., VDO thermistor).
+**Cause:** You assigned a pin with no analog input (e.g., `6`) to a sensor that reads a voltage (a VDO thermistor or pressure sender, a linear sensor, a battery divider). `SET` and `JSON IMPORT` refuse it. On the ESP32-S3 only the ADC1 pins (GPIO 1-10, `A0`-`A9`) count: the ADC2 pins can't be read while Bluetooth runs.
 
 **Solution:**
 1. Identify sensor's pin type requirement (see [Pin Type Requirements by Sensor](#pin-type-requirements-by-sensor))
-2. Change pin to analog format: `A0`, `A1`, etc.
-3. Re-run configuration
+2. Use one of the analog pins the error lists: `A0`, `A1`, etc. (the pin's plain number works too, e.g. `14` for `A0` on a Teensy 4)
 
 **Example:**
 ```
-❌ Input 0: Pin 6, Sensor VDO_120C_TABLE
-   Error: Sensor requires an analog pin, but 6 is a digital pin
+SET 6 COOLANT_TEMP VDO_120C_TABLE
+ERROR: VDO_120C_TABLE needs an analog pin; 6 is not one on this board (analog pins: A0-A15)
 
-✅ Input 0: Pin A0, Sensor VDO_120C_TABLE
-   Success!
+SET A0 COOLANT_TEMP VDO_120C_TABLE
+Input A0 configured as COOLANT_TEMP with VDO_120C_TABLE
 ```
+
+`SET <pin> APPLICATION <application>` on such a pin is refused the same way when the application's default sensor reads a voltage; name the sensor you mean in the same command (`SET 6 COOLANT_TEMP MAX6675`).
+
+An input saved on such a pin by an older firmware still loads, with a warning at boot, but isn't read: it shows `---` until you `CLEAR` it and set it up on an analog pin.
 
 ---
 

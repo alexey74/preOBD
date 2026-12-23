@@ -81,6 +81,10 @@ void setUp(void) {
     systemConfig.defaultPressUnits = getUnitsIndexByName(DEFAULT_PRESSURE_UNITS);
     systemConfig.defaultElevUnits  = getUnitsIndexByName(DEFAULT_ELEVATION_UNITS);
     systemConfig.defaultSpeedUnits = getUnitsIndexByName(DEFAULT_SPEED_UNITS);
+    // Pins 0..99 read analog: an analog sensor fits any pin these tests use
+    // (#740). A test that needs a pin with no ADC narrows this.
+    g_stubAnalogFirst = 0;
+    g_stubAnalogCount = 100;
 }
 void tearDown(void) {}
 
@@ -1281,6 +1285,114 @@ static void test_can_import_rule_action(void) {
     TEST_ASSERT_EQUAL_INT(CAN_RULES_KEEP, canImportRuleAction(true, APP_COOLANT_TEMP, APP_COOLANT_TEMP));
 }
 
+// ---------------------------------------------------------------------------
+// #740: a sensor that reads a voltage needs a pin the board can read analog on.
+// The board here: pins 14..17 are A0..A3, pin 5 is digital only.
+// ---------------------------------------------------------------------------
+
+static void analogPins14to17() { g_stubAnalogFirst = 14; g_stubAnalogCount = 4; }
+static uint8_t appCOOLANT() { return getApplicationIndexByName("COOLANT_TEMP"); }
+
+static void test_analog_default_refused_on_a_digital_pin(void) {
+    analogPins14to17();
+    // OIL_PRESSURE's default VDO_5BAR_CURVE reads a voltage: refused, no slot
+    TEST_ASSERT_FALSE(setInputApplication(5, appOIL_P()));
+    TEST_ASSERT_EQUAL_UINT8(0, occupiedSlots());
+    TEST_ASSERT_EQUAL_UINT8(0, numActiveInputs);
+    // ...and so is naming it
+    TEST_ASSERT_FALSE(setInputApplication(5, appOIL_P(), getSensorIndexByName("VDO_5BAR_CURVE")));
+    TEST_ASSERT_EQUAL_UINT8(0, occupiedSlots());
+}
+
+static void test_analog_pin_by_its_number_fits(void) {
+    analogPins14to17();
+    // 14 is A0 on this board, however it is spelled
+    TEST_ASSERT_TRUE(setInputApplication(14, appOIL_P()));
+    TEST_ASSERT_EQUAL_UINT8(getSensorIndexByName("VDO_5BAR_CURVE"), getInputByPin(14)->sensorIndex);
+    TEST_ASSERT_NOT_NULL(getInputByPin(14)->readFunction);
+}
+
+// The combined SET passes its sensor: an analog default doesn't stand in the
+// way of a digital sensor on a digital pin (SET 5 COOLANT_TEMP MAX6675).
+static void test_given_digital_sensor_installs_over_an_analog_default(void) {
+    analogPins14to17();
+    const uint8_t max6675 = getSensorIndexByName("MAX6675");
+    TEST_ASSERT_TRUE(setInputApplication(5, appCOOLANT(), max6675));
+    TEST_ASSERT_EQUAL_UINT8(max6675, getInputByPin(5)->sensorIndex);
+    TEST_ASSERT_EQUAL_UINT8(appCOOLANT(), getInputByPin(5)->applicationIndex);
+}
+
+static void test_analog_sensor_refused_on_existing_digital_input(void) {
+    analogPins14to17();
+    TEST_ASSERT_TRUE(setInputApplication(5, appCHT()));   // MAX31855, digital
+    const Input before = *getInputByPin(5);
+    TEST_ASSERT_FALSE(setInputSensor(5, getSensorIndexByName("VDO_120C_STEINHART")));
+    TEST_ASSERT_FALSE(setInputApplication(5, appCOOLANT()));   // analog default
+    TEST_ASSERT_EQUAL_INT(0, memcmp(&before, getInputByPin(5), sizeof(Input)));
+}
+
+static void test_json_import_refuses_analog_sensor_on_digital_pin(void) {
+    analogPins14to17();
+    JsonDocument doc;
+    JsonObject o = doc.to<JsonObject>();
+    o["idx"] = 0;
+    o["pin"] = 5;
+    o["app"] = "OIL_PRESSURE";
+    o["sensor"] = "VDO_5BAR_CURVE";
+    o["units"] = "BAR";
+    o["enabled"] = true;
+    TEST_ASSERT_FALSE(importInputFromJSON(o, 0));
+    TEST_ASSERT_EQUAL_UINT8(0, occupiedSlots());
+
+    // The same record on A0's pin imports, and a digital sensor whose
+    // application defaults to an analog one imports on pin 5
+    o["pin"] = 14;
+    TEST_ASSERT_TRUE(importInputFromJSON(o, 0));
+    JsonObject t = doc.to<JsonObject>();
+    t["idx"] = 1;
+    t["pin"] = 5;
+    t["app"] = "COOLANT_TEMP";
+    t["sensor"] = "MAX6675";
+    t["units"] = "CELSIUS";
+    t["enabled"] = true;
+    TEST_ASSERT_TRUE(importInputFromJSON(t, 1));
+    TEST_ASSERT_EQUAL_UINT8(getSensorIndexByName("MAX6675"), getInputByPin(5)->sensorIndex);
+}
+
+// A saved input on such a pin (SET accepted it before) loads as not readable:
+// it keeps its sensor, for a SAVE, but has no read function.
+static void test_eeprom_load_keeps_misfit_input_unreadable(void) {
+    // Saved on a board where pin 5 read analog...
+    TEST_ASSERT_TRUE(setInputApplication(5, appOIL_P()));
+    InputEEPROM rec;
+    buildInputRecord(*getInputByPin(5), rec);
+    // ...loaded where it doesn't
+    analogPins14to17();
+    Input loaded;
+    memset(&loaded, 0, sizeof(loaded));
+    applyInputRecord(rec, loaded);
+    TEST_ASSERT_EQUAL_UINT8(getSensorIndexByName("VDO_5BAR_CURVE"), loaded.sensorIndex);
+    TEST_ASSERT_NULL(loaded.readFunction);
+    TEST_ASSERT_FALSE(loaded.flags.hasReading);
+    TEST_ASSERT_TRUE(isnan(loaded.value));      // no 0 for outputs that check only the value
+    TEST_ASSERT_TRUE(loaded.flags.isEnabled);   // the record is unchanged
+    // and round-trips: a SAVE writes the same sensor back
+    InputEEPROM again;
+    buildInputRecord(loaded, again);
+    TEST_ASSERT_EQUAL_HEX16(rec.sensorHash, again.sensorHash);
+}
+
+// Virtual sensors tagged PIN_ANALOG that read no pin fit anywhere
+static void test_none_and_can_import_fit_any_pin(void) {
+    analogPins14to17();
+    TEST_ASSERT_TRUE(sensorFitsPin(0, 5));
+    TEST_ASSERT_TRUE(sensorFitsPin(getSensorIndexByName("CAN_IMPORT"), 0xC0));
+    TEST_ASSERT_FALSE(sensorFitsPin(getSensorIndexByName("VDO_5BAR_CURVE"), 5));
+    TEST_ASSERT_FALSE(sensorFitsPin(getSensorIndexByName("VDO_5BAR_CURVE"), 0xF0));  // I2C:0
+    TEST_ASSERT_TRUE(sensorFitsPin(getSensorIndexByName("MAX6675"), 5));
+}
+
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_can_import_application_override);
@@ -1343,5 +1455,12 @@ int main(int, char**) {
     RUN_TEST(test_bad_stored_default_falls_back_to_the_preset);
     RUN_TEST(test_preferred_units_keyed_on_what_is_measured);
     RUN_TEST(test_json_import_repairs_bad_units_to_the_system_default);
+    RUN_TEST(test_analog_default_refused_on_a_digital_pin);
+    RUN_TEST(test_analog_pin_by_its_number_fits);
+    RUN_TEST(test_given_digital_sensor_installs_over_an_analog_default);
+    RUN_TEST(test_analog_sensor_refused_on_existing_digital_input);
+    RUN_TEST(test_json_import_refuses_analog_sensor_on_digital_pin);
+    RUN_TEST(test_eeprom_load_keeps_misfit_input_unreadable);
+    RUN_TEST(test_none_and_can_import_fit_any_pin);
     return UNITY_END();
 }

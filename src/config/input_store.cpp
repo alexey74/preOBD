@@ -16,6 +16,7 @@
 #include "eeprom_store.h"
 #include "config_dirty.h"               // inputStoreFingerprint (#703)
 #include <string.h>
+#include <math.h>                       // NAN (#740)
 #include "../config.h"
 #include "../version.h"
 #include "input_store.h"
@@ -262,11 +263,27 @@ static FLASHMEM void applyInputRecord(const InputEEPROM& rec, Input& in) {
         msg.control.print(rec.sensorHash, HEX);
         msg.control.println(FTXT(") is not in this firmware; it won't be read until you SET its sensor again"));
     }
+    // A sensor that can't read this pin (#740: an analog sender on a pin with
+    // no ADC, which SET once accepted) loads as not readable, like a missing
+    // sensor above: it keeps its sensor, so a SAVE loses nothing, but gets no
+    // read function and no init, so it shows "---" and its rules see NaN
+    // rather than whatever analogRead() makes of a floating pin.
+    const bool fits = sensorFitsPin(in.sensorIndex, rec.pin);
+    if (!fits) {
+        char label[8];
+        formatPinLabel(rec.pin, label, sizeof(label));
+        msg.control.print(FTXT("⚠ Input "));
+        msg.control.print(label);
+        msg.control.print(FTXT(": "));
+        const char* name = getSensorNameByIndex(in.sensorIndex);
+        if (name) msg.control.print((const __FlashStringHelper*)name);
+        msg.control.println(FTXT(" needs an analog pin and this one isn't; it won't be read until you move it to one"));
+    }
     const SensorInfo* flashInfo = getSensorByIndex(in.sensorIndex);
     if (flashInfo) {
         SensorInfo info;
         loadSensorInfo(flashInfo, &info);
-        in.readFunction = info.readFunction;
+        in.readFunction = fits ? info.readFunction : nullptr;
         in.measurementType = info.measurementType;
         // A custom override of another type than the sensor reads was
         // accepted before #460; its bytes would now be read as this type's
@@ -292,8 +309,13 @@ static FLASHMEM void applyInputRecord(const InputEEPROM& rec, Input& in) {
         // EGT 0x78 is 9 bytes, stored as 2 before)
         if (in.obd2pid != 0) in.obd2length = obdLengthFor(in.obd2pid, in.obd2length);
         if (!in.flags.useCustomCalibration) in.presetCalibration = info.defaultCalibration;
-        if (info.initFunction) info.initFunction(&in);
+        if (fits && info.initFunction) info.initFunction(&in);
     }
+    // Not read (a missing sensor, #732, or one that can't read this pin,
+    // #740): its value is no reading. NaN, not the slot's 0, for the outputs
+    // that check only the value (OBD answer, ELM327, CSV, SD log, RealDash,
+    // BLE live values) rather than hasReading.
+    if (in.readFunction == nullptr) in.value = NAN;
     // (Legacy per-input alarm arming removed — alarms are control-engine Rules,
     // armed from rules[] by rulesManagerInit(). The flagsByte alarm bit /
     // min/max are retained as dead fields for layout stability, not evaluated.)

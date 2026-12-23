@@ -11,7 +11,9 @@
 #include "measurement_compat.h"
 #include "../config/system_config.h"  // ROUTE_MASK_ALL / OutputId enum
 #include "../buses/pinctrl/board_pins.h"
+#include "../buses/pinctrl/pin_label.h"   // formatPinLabel (#740 refusal)
 #include "../core/message_api.h"
+#include "../core/far_string.h"           // FTXT
 #include "../core/log_tags.h"
 #include "../sensors/application_presets.h"
 #include "../sensors/sensor_library.h"
@@ -269,6 +271,38 @@ FLASHMEM void printCanPinRefusal() {
     msg.control.println((const __FlashStringHelper*)PSTR_CAN_PIN_REFUSAL);
 }
 
+// A sensor that reads a voltage with analogRead() needs a pin the board can
+// read analog on (#740). The board's analog list (board_pins.h) is the
+// authority: on the ESP32-S3 it holds only ADC1, as ADC2 can't be read while
+// the radio runs. The pin is compared, not its spelling, so a digital-number
+// name of an analog pin (Teensy 14 = A0) fits. NONE (no read) and CAN_IMPORT
+// (reads the bus) are tagged PIN_ANALOG in the table but read no pin.
+FLASHMEM bool sensorFitsPin(uint8_t sensorIndex, uint8_t pin) {
+    const SensorInfo* s = getSensorByIndex(sensorIndex);
+    if (s == nullptr) return true;   // an unknown sensor is refused elsewhere
+    if ((PinTypeRequirement)pgm_read_byte(&s->pinTypeRequirement) != PIN_ANALOG) return true;
+    if (pgm_read_ptr(&s->readFunction) == nullptr) return true;
+    if ((CalibrationType)pgm_read_byte(&s->calibrationType) == CAL_CAN_IMPORT) return true;
+    return analogIndexForPin(pin) >= 0;
+}
+
+FLASHMEM void printSensorPinRefusal(uint8_t sensorIndex, uint8_t pin) {
+    char label[8];
+    formatPinLabel(pin, label, sizeof(label));
+    msg.control.print(FTXT("ERROR: "));
+    const char* name = getSensorNameByIndex(sensorIndex);
+    if (name) msg.control.print((const __FlashStringHelper*)name);
+    msg.control.print(FTXT(" needs an analog pin; "));
+    msg.control.print(label);
+    if (analogPinCount() == 0) {
+        msg.control.println(FTXT(" is not one (this board has none)"));
+        return;
+    }
+    msg.control.print(FTXT(" is not one on this board (analog pins: A0-A"));
+    msg.control.print(analogPinCount() - 1);
+    msg.control.println(FTXT(")"));
+}
+
 FLASHMEM PidAppVerdict setCanImportApplication(uint8_t pin, uint8_t appIndex) {
     Input* input = getInputByPin(pin);
     if (input == nullptr || !isCanImportInput(*input)) return PID_APP_NOT_STANDARD;
@@ -291,7 +325,7 @@ void freeInputSlot(uint8_t pin) {
     clearInput(pin);
 }
 
-bool setInputApplication(uint8_t pin, uint8_t appIndex) {
+bool setInputApplication(uint8_t pin, uint8_t appIndex, uint8_t sensorIndex) {
     // A CAN:n pin holds only what SET CAN builds (#640): a preset here swapped
     // the CAN_IMPORT sensor out and dropped the decode, or built an analog
     // input on a virtual pin. setCanImportApplication() changes a CAN
@@ -340,22 +374,39 @@ bool setInputApplication(uint8_t pin, uint8_t appIndex) {
         return false;
     }
 
-    // Resolve the preset's sensor now as well. setInputSensor() runs AFTER the
-    // commit phase, and an invalid index is its only failure mode once the slot
-    // exists — so checking it here is what lets the commit phase be infallible
-    // (an existing input has no slot to free and nothing to revert to).
-    uint8_t defaultSensor = preset.defaultSensor;
-    if (getSensorByIndex(defaultSensor) == nullptr) {
+    // Resolve the sensor now as well: the caller's, else the preset's default.
+    // setInputSensor() runs AFTER the commit phase, and every one of its
+    // failure modes is judged here first -- that is what lets the commit phase
+    // be infallible (an existing input has no slot to free and nothing to
+    // revert to). Installing the caller's sensor directly, rather than the
+    // default and then the caller's, means a default that doesn't fit the pin
+    // never stands in between (#740: SET 11 COOLANT_TEMP MAX6675 on a pin with
+    // no ADC, SET I2C AMBIENT_TEMP BME280).
+    const bool sensorGiven = (sensorIndex != 0);
+    if (!sensorGiven) sensorIndex = preset.defaultSensor;
+    if (getSensorByIndex(sensorIndex) == nullptr) {
         msg.control.println(F("ERROR: Invalid Sensor Type"));
         return false;
     }
 
     // Measurement-type compatibility (#383), one predicate shared with
     // setInputSensor() below. A well-formed preset's own default sensor
-    // always matches its expectedMeasurementType by construction; this is a
-    // tripwire against a future preset table entry that doesn't.
-    if (!sensorMatchesApplication(defaultSensor, appIndex)) {
-        msg.control.println(F("ERROR: Application preset's default sensor does not match its measurement type"));
+    // always matches its expectedMeasurementType by construction; for it this
+    // is a tripwire against a future preset table entry that doesn't.
+    if (!sensorMatchesApplication(sensorIndex, appIndex)) {
+        if (sensorGiven) msg.control.println(F("ERROR: Sensor/application measurement type mismatch"));
+        else msg.control.println(F("ERROR: Application preset's default sensor does not match its measurement type"));
+        return false;
+    }
+
+    // The sensor must be able to read this pin (#740), as setInputSensor()
+    // judges it. Only the preset's default can be refused on its own account:
+    // the user didn't name it, so say how to name another.
+    if (!sensorFitsPin(sensorIndex, pin)) {
+        printSensorPinRefusal(sensorIndex, pin);
+        if (!sensorGiven) {
+            msg.control.println(FTXT("  Give the sensor too: SET <pin> <application> <sensor>"));
+        }
         return false;
     }
 
@@ -392,7 +443,7 @@ bool setInputApplication(uint8_t pin, uint8_t appIndex) {
     input->displayName[sizeof(input->displayName) - 1] = '\0';
 
     // Don't set sensorIndex yet - let setInputSensor() do it
-    // (This allows sensorChanged check to work correctly; defaultSensor was
+    // (This allows sensorChanged check to work correctly; sensorIndex was
     // resolved and validated in the admission phase above.)
     input->unitsIndex = preferredUnitsForApplication(appIndex);
 
@@ -425,11 +476,11 @@ bool setInputApplication(uint8_t pin, uint8_t appIndex) {
 
     // Set up sensor (function pointers + calibration)
     // This also sets input->sensorIndex. It cannot fail here: the slot exists
-    // and defaultSensor was resolved during admission. The guard stays as a
+    // and sensorIndex was resolved during admission. The guard stays as a
     // tripwire in case a future failure mode is added to setInputSensor() --
     // and it must free the slot, because an enabled slot with a null
     // readFunction is exactly the #361 fault.
-    if (!setInputSensor(pin, defaultSensor)) {
+    if (!setInputSensor(pin, sensorIndex)) {
         if (isNewInput) freeInputSlot(pin);
         return false;
     }
@@ -480,6 +531,14 @@ bool setInputSensor(uint8_t pin, uint8_t sensorIndex) {
     // the JSON import gap too -- both call this same function.
     if (!sensorMatchesApplication(sensorIndex, input->applicationIndex)) {
         msg.control.println(F("ERROR: Sensor/application measurement type mismatch"));
+        return false;
+    }
+
+    // A sensor that reads a voltage needs a pin with an ADC (#740). Before
+    // this, any pin the board has was accepted and read whatever analogRead()
+    // made of it (a floating ADC2 pin on the ESP32-S3).
+    if (!sensorFitsPin(sensorIndex, pin)) {
+        printSensorPinRefusal(sensorIndex, pin);
         return false;
     }
 

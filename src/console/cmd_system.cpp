@@ -732,6 +732,15 @@ static FLASHMEM void diagProbe(Input* in, InputProbe* p) {
     p->cooked = NAN;
     p->cls = diagClassify(in);
 
+    // A sensor on a pin it can't read (#740): don't sample the pin, an analog
+    // read there means nothing. (A placeholder with no read function, such as
+    // GENERIC_NTC_TABLE, on a real analog pin still gets its wiring evidence.)
+    if (!sensorFitsPin(in->sensorIndex, in->pin)) {
+        p->cls = DC_OTHER;          // no raw ADC line
+        p->verdict = DV_NO_READING;
+        return;
+    }
+
     // Diag uses a wider rail band than the runtime's 3-count ADC_RAIL_MARGIN:
     // its job is to be suspicious of the edges, not lenient like the display path.
     const int railLo = (int)(ADC_MAX_VALUE * 0.02f);

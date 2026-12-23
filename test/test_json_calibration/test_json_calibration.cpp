@@ -62,6 +62,10 @@ void setUp(void) {
     // See test_input_manager's setUp(): this suite also drives inputs[]
     // directly, so inputHoldsPin() (#385) needs to be told the table is live.
     inputsTableIsLive = true;
+    // Pins 0..99 read analog: an analog sensor fits any pin these tests use
+    // (#740). A test that needs a pin with no ADC narrows this.
+    g_stubAnalogFirst = 0;
+    g_stubAnalogCount = 100;
 }
 void tearDown(void) {}
 

@@ -1613,21 +1613,11 @@ int cmd_set(int argc, const char* const* argv) {
             const Input* prev = getInputByPin(pin);
             const uint8_t oldApp = prev ? prev->applicationIndex : 0;
 #endif
-            // First set application (which also calls setInputSensor with preset sensor)
-            if (setInputApplication(pin, appIndex)) {
-                // Then override sensor if different from preset
-                Input* input = getInputByPin(pin);
-                if (input && input->sensorIndex != sensorIndex) {
-                    if (!setInputSensor(pin, sensorIndex)) {
-                        // Should not happen -- sensorMatchesApplication() above
-                        // already confirmed the pair, but setInputSensor() is
-                        // the authoritative check (#383); honour a refusal
-                        // rather than report false success.
-                        msg.control.println(FTXT("ERROR: Failed to set sensor"));
-                        return 1;
-                    }
-                }
-
+            // The application with this sensor, in one all-or-nothing step: the
+            // preset's default sensor never goes in first, so one that can't
+            // read this pin (an analog sender on a pin with no ADC, #740)
+            // doesn't refuse a sensor that can.
+            if (setInputApplication(pin, appIndex, sensorIndex)) {
                 msg.control.print(FTXT("Input "));
                 msg.control.print(argv[1]);
                 msg.control.print(FTXT(" configured as "));

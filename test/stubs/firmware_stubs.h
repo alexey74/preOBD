@@ -120,6 +120,7 @@ int8_t analogIndexForPin(uint8_t pin) {
     return (int8_t)(pin - g_stubAnalogFirst);
 }
 bool boardHasPin(uint8_t pin) { return pin <= g_stubDigitalPinMax || analogIndexForPin(pin) >= 0; }
+uint8_t analogPinCount() { return g_stubAnalogFirst == 0xFF ? 0 : g_stubAnalogCount; }
 const char* boardName() { return "NATIVE"; }
 
 // requireInput() is no longer stubbed: it moved into input_manager.cpp (#411),

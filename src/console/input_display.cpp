@@ -96,6 +96,8 @@ FLASHMEM void printInputInfo(uint8_t pin) {
         // Never read: no sensor, a sensor this build doesn't have, or not
         // yet; its value isn't a reading (#732). The LCD shows "---" too.
         if (input->readFunction) msg.control.print(FTXT("--- (not read yet)"));
+        else if (!sensorFitsPin(input->sensorIndex, input->pin))
+            msg.control.print(FTXT("--- (not read: its sensor needs an analog pin)"));   // #740
         else                     msg.control.print(FTXT("--- (no sensor)"));
     } else if (isnan(input->value)) {
         msg.control.print(FTXT("ERROR"));

@@ -220,8 +220,11 @@ bool startTestScenario(uint8_t scenarioIndex) {
     msg.control.println(F("========================================"));
 
     // Backup original read functions and replace with test function
+    // Only inputs that read: stopTestMode() restores a slot only from a
+    // non-null backup, so a swapped unreadable one (a missing sensor, #732, or
+    // one on a pin it can't read, #740) would keep readTestInput for good.
     for (uint8_t i = 0; i < MAX_INPUTS; i++) {
-        if (inputs[i].flags.isEnabled) {
+        if (inputs[i].flags.isEnabled && inputs[i].readFunction != nullptr) {
             testModeState.originalReadFunctions[i] = inputs[i].readFunction;
             inputs[i].readFunction = readTestInput;
         }
