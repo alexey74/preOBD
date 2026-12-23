@@ -62,10 +62,7 @@ void packStatus(PreobdSystemStatus& s) {
     // Identify the hardware build via the PlatformIO environment name
     // (e.g. "teensy41", "esp32s3dev", "mega2560"). Injected by
     // scripts/version_inject.py; falls back to "unknown" if absent.
-#ifndef PIO_BUILD_ENV
-#define PIO_BUILD_ENV "unknown"
-#endif
-    strncpy(s.deviceName, PIO_BUILD_ENV, sizeof(s.deviceName) - 1);
+    strncpy(s.deviceName, FW_BUILD_ENV, sizeof(s.deviceName) - 1);
 }
 
 // The extension rides as its own frame (0x07) just before each 0x03 — see

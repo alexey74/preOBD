@@ -100,7 +100,7 @@ best reference; the overall shape is:
 {
   "schemaVersion": 1,
   "mode": "runtime",
-  "firmware": { "version": "0.13.0-beta", "platform": "...", "maxInputs": 40, "...": "..." },
+  "firmware": { "version": "0.13.0-beta", "platform": "...", "env": "...", "maxInputs": 40, "...": "..." },
   "system": {
     "outputs":   [ { "id": 0, "format": "OBD", "transport": "CAN1", "enabled": true },
                    { "id": 1, "format": "ELM327", "transport": "BLE", "enabled": true },

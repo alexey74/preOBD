@@ -40,6 +40,20 @@
 #endif
 
 // =============================================================================
+// PlatformIO environment name (e.g. "teensy41", "feather_f405_ota")
+// Injected at build time by version_inject.py; defaults to "unknown". Shared by
+// the status frame's deviceName (cut to 15 characters) and SYSTEM DUMP JSON's
+// firmware.env (in full).
+// =============================================================================
+#ifndef FW_BUILD_ENV
+#ifdef PIO_BUILD_ENV
+#define FW_BUILD_ENV PIO_BUILD_ENV
+#else
+#define FW_BUILD_ENV "unknown"
+#endif
+#endif
+
+// =============================================================================
 // EEPROM configuration version
 // Increment when Input struct layout changes (forces reconfiguration)
 // Version 2: Changed from storing enum indices to storing name hashes (Phase 5)

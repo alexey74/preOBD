@@ -587,6 +587,7 @@ FLASHMEM void dumpConfigToJSON(Print& output) {
     firmware["build"] = firmwareVersion();
     firmware["gitHash"] = FW_GIT_HASH;
     firmware["platform"] = boardName();
+    firmware["env"] = FW_BUILD_ENV;   // the full PlatformIO env (#735)
     firmware["timestamp"] = getCurrentTimestamp();
     firmware["maxInputs"] = MAX_INPUTS;
     firmware["activeInputs"] = numActiveInputs;

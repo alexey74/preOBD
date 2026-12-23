@@ -360,6 +360,7 @@ static FLASHMEM void writeFirmwareJson(Print& out) {
     obj["prerelease"] = FW_PRERELEASE;
     obj["gitHash"]    = FW_GIT_HASH;
     obj["platform"]   = boardName();
+    obj["env"]        = FW_BUILD_ENV;
     JsonArray caps = obj["capabilities"].to<JsonArray>();
 #if SUPPORTS_JSON_IMPORT_STREAM
     caps.add("json_import");
