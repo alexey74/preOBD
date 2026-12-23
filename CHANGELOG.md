@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - An input whose saved sensor isn't in the firmware (renamed, removed or not built in) no longer has its alarm rules judged on a reading of 0 it never took: its rules wait as for a failed sensor, `LIST INPUTS`, `INFO` and `RULE LIST` show `---` instead of 0, and loading the configuration names the input
-- An analog sensor (thermistor, pressure sender, linear sensor, battery divider) is refused on a pin that can't read analog, in `SET` and `JSON IMPORT`; before, any pin was accepted and read a floating value (on the ESP32-S3, the ADC2 pins 11-20); an input saved on such a pin still loads but isn't read, shows `---` and is named at boot
+- A sensor is refused on a pin it can't use, in `SET` and `JSON IMPORT`: an analog sensor (thermistor, pressure sender, linear sensor, battery divider) on a pin that can't read analog, a thermocouple, RPM or speed sensor or float switch on an `I2C` slot or a Teensy 3.6 analog-only pin, a BME280 on a physical pin; before, any pin was accepted, and an analog sensor read a floating value (on the ESP32-S3, the ADC2 pins 11-20); an input saved that way still loads and is named at boot: a BME280 keeps reading, the others aren't read and show `---`
 - A console port that receives its own output (TX wired to RX, a device that echoes, two consoles wired together) no longer stops the board until the watchdog resets it, which repeated at every boot when that port was the saved console; the port now talks to itself while everything else keeps running, and `CONSOLE TRANSPORT NONE SECONDARY` turns it off
 
 ## [0.18.0-beta] - 2026-12-07

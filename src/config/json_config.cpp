@@ -954,15 +954,17 @@ static FLASHMEM bool admitInputRecord(JsonObject& inputObj, uint8_t index, bool 
         return false;
     }
 
-    // The sensor must be able to read the pin (#740): an analog sensor on a pin
-    // with no ADC is refused here, as SET refuses it. Judged before anything is
-    // written, like the check above.
+    // The sensor must be able to use the pin (#740, #744): an analog sensor
+    // needs an ADC pin, a digital one a digital pin, an I2C one an I2C slot.
+    // Refused here, as SET refuses it, before anything is written.
     if (!canImportRecord && !sensorFitsPin(sensorIdx, pin)) {
         msg.control.print(F("ERROR: Failed to import input "));
         msg.control.print(index);
         msg.control.print(F(" (pin "));
         msg.control.print(pin);
-        msg.control.println(F(") - the sensor needs an analog pin, and this one isn't"));
+        msg.control.print(F(") - the sensor needs "));
+        printSensorPinNeed(sensorIdx);
+        msg.control.println(F(", and this pin isn't one"));
         return false;
     }
 
@@ -1160,7 +1162,7 @@ static FLASHMEM bool commitInputRecord(JsonObject& inputObj, uint8_t index, cons
         slotReady = createCanImportInput(pin) != nullptr;
     } else {
         // The record's sensor goes in directly: the preset's default may not
-        // fit the pin (#740), and the record's was judged above.
+        // fit the pin (#740, #744), and the record's was judged above.
         slotReady = setInputApplication(pin, appIdx, sensorIdx);
     }
     if (!slotReady) {

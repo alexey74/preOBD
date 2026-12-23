@@ -271,29 +271,71 @@ FLASHMEM void printCanPinRefusal() {
     msg.control.println((const __FlashStringHelper*)PSTR_CAN_PIN_REFUSAL);
 }
 
-// A sensor that reads a voltage with analogRead() needs a pin the board can
-// read analog on (#740). The board's analog list (board_pins.h) is the
-// authority: on the ESP32-S3 it holds only ADC1, as ADC2 can't be read while
-// the radio runs. The pin is compared, not its spelling, so a digital-number
-// name of an analog pin (Teensy 14 = A0) fits. NONE (no read) and CAN_IMPORT
-// (reads the bus) are tagged PIN_ANALOG in the table but read no pin.
+// Each sensor names the kind of pin it needs (pinTypeRequirement), and only a
+// pin of that kind fits (#740, #744):
+//   PIN_ANALOG  -> one of the board's analog pins (board_pins.h). On the
+//                  ESP32-S3 the list holds only ADC1: ADC2 can't be read while
+//                  the radio runs. The pin is compared, not its spelling, so a
+//                  digital-number name of an analog pin (Teensy 14 = A0) fits.
+//   PIN_DIGITAL -> a pin with digital I/O: not an I2C:n / CAN:n slot, not an
+//                  ADC-only pin (Teensy 3.6 A10/A11/A21/A22).
+//   PIN_I2C     -> an I2C:n slot: the sensor reads over the bus, not a pin.
+// A sensor that reads no pin fits anywhere: NONE and placeholders (no read
+// function) and CAN_IMPORT (reads the bus), all tagged PIN_ANALOG.
+static FLASHMEM PinTypeRequirement sensorPinKind(const SensorInfo* s) {
+    return (PinTypeRequirement)pgm_read_byte(&s->pinTypeRequirement);
+}
+
 FLASHMEM bool sensorFitsPin(uint8_t sensorIndex, uint8_t pin) {
     const SensorInfo* s = getSensorByIndex(sensorIndex);
     if (s == nullptr) return true;   // an unknown sensor is refused elsewhere
-    if ((PinTypeRequirement)pgm_read_byte(&s->pinTypeRequirement) != PIN_ANALOG) return true;
     if (pgm_read_ptr(&s->readFunction) == nullptr) return true;
     if ((CalibrationType)pgm_read_byte(&s->calibrationType) == CAL_CAN_IMPORT) return true;
-    return analogIndexForPin(pin) >= 0;
+    switch (sensorPinKind(s)) {
+        case PIN_ANALOG:  return analogIndexForPin(pin) >= 0;
+        case PIN_DIGITAL: return boardHasDigitalPin(pin);
+        case PIN_I2C:     return pin >= PIN_I2C_BASE && pin <= PIN_I2C_MAX;
+    }
+    return true;
+}
+
+FLASHMEM bool sensorReadsOverI2C(uint8_t sensorIndex) {
+    const SensorInfo* s = getSensorByIndex(sensorIndex);
+    return s != nullptr && sensorPinKind(s) == PIN_I2C;
+}
+
+FLASHMEM void printSensorPinNeed(uint8_t sensorIndex) {
+    const SensorInfo* s = getSensorByIndex(sensorIndex);
+    switch (s ? sensorPinKind(s) : PIN_ANALOG) {
+        case PIN_DIGITAL: msg.control.print(FTXT("a digital pin")); break;
+        case PIN_I2C:     msg.control.print(FTXT("an I2C slot")); break;
+        default:          msg.control.print(FTXT("an analog pin")); break;
+    }
 }
 
 FLASHMEM void printSensorPinRefusal(uint8_t sensorIndex, uint8_t pin) {
     char label[8];
     formatPinLabel(pin, label, sizeof(label));
-    msg.control.print(FTXT("ERROR: "));
     const char* name = getSensorNameByIndex(sensorIndex);
+    msg.control.print(FTXT("ERROR: "));
     if (name) msg.control.print((const __FlashStringHelper*)name);
-    msg.control.print(FTXT(" needs an analog pin; "));
+    if (sensorReadsOverI2C(sensorIndex)) {
+        msg.control.print(FTXT(" reads over I2C, so it takes an I2C slot, not pin "));
+        msg.control.println(label);
+        msg.control.print(FTXT("  Use: SET I2C <application> "));
+        if (name) msg.control.print((const __FlashStringHelper*)name);
+        msg.control.println();
+        return;
+    }
+    msg.control.print(FTXT(" needs "));
+    printSensorPinNeed(sensorIndex);
+    msg.control.print(FTXT("; "));
     msg.control.print(label);
+    const SensorInfo* s = getSensorByIndex(sensorIndex);
+    if (s == nullptr || sensorPinKind(s) != PIN_ANALOG) {
+        msg.control.println(FTXT(" is not one on this board"));
+        return;
+    }
     if (analogPinCount() == 0) {
         msg.control.println(FTXT(" is not one (this board has none)"));
         return;
@@ -399,12 +441,14 @@ bool setInputApplication(uint8_t pin, uint8_t appIndex, uint8_t sensorIndex) {
         return false;
     }
 
-    // The sensor must be able to read this pin (#740), as setInputSensor()
+    // The sensor must be able to use this pin (#740, #744), as setInputSensor()
     // judges it. Only the preset's default can be refused on its own account:
     // the user didn't name it, so say how to name another.
     if (!sensorFitsPin(sensorIndex, pin)) {
         printSensorPinRefusal(sensorIndex, pin);
-        if (!sensorGiven) {
+        // An I2C default already got its "Use: SET I2C ..." line: naming
+        // another sensor for this pin would point the other way.
+        if (!sensorGiven && !sensorReadsOverI2C(sensorIndex)) {
             msg.control.println(FTXT("  Give the sensor too: SET <pin> <application> <sensor>"));
         }
         return false;
@@ -534,9 +578,11 @@ bool setInputSensor(uint8_t pin, uint8_t sensorIndex) {
         return false;
     }
 
-    // A sensor that reads a voltage needs a pin with an ADC (#740). Before
-    // this, any pin the board has was accepted and read whatever analogRead()
-    // made of it (a floating ADC2 pin on the ESP32-S3).
+    // The sensor must be able to use this pin (#740, #744): an analog sensor
+    // needs an ADC pin, a digital one a digital pin, an I2C one an I2C slot.
+    // Before, any pin the board has was accepted (an analog sensor read a
+    // floating ADC2 pin on the ESP32-S3; a thermocouple on I2C:0 drove a pin
+    // number the board doesn't have).
     if (!sensorFitsPin(sensorIndex, pin)) {
         printSensorPinRefusal(sensorIndex, pin);
         return false;

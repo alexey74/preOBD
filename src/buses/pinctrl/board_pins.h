@@ -35,8 +35,13 @@ uint8_t analogPinForIndex(uint8_t index);
 // pin is not an analog input on this board.
 int8_t analogIndexForPin(uint8_t pin);
 
+// True if `pin` can be used for digital I/O (pinMode, digitalRead/Write,
+// interrupts): a GPIO the core knows. Not the ADC-only A-names past the
+// digital range (Teensy 3.6 A10/A11/A21/A22), not a virtual I2C:n / CAN:n pin.
+bool boardHasDigitalPin(uint8_t pin);
+
 // True if `pin` is a physical pin on this board: a GPIO the core knows, or one
-// of its A-names (Teensy 3.6 A10/A11 are ADC-only pins past the digital range).
+// of its A-names (Teensy 3.6 A10/A11/A21/A22 are ADC-only pins past the digital range).
 // It may still be taken: ask the pin registry.
 bool boardHasPin(uint8_t pin);
 

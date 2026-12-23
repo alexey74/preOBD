@@ -142,14 +142,17 @@ FLASHMEM int8_t analogIndexForPin(uint8_t pin) {
     return -1;
 }
 
-FLASHMEM bool boardHasPin(uint8_t pin) {
+FLASHMEM bool boardHasDigitalPin(uint8_t pin) {
 #if defined(SOC_GPIO_VALID_GPIO_MASK)
     // ESP32: the GPIO count includes numbers the chip lacks (S3: 22..25).
-    if (pin < NUM_DIGITAL_PINS && ((SOC_GPIO_VALID_GPIO_MASK >> pin) & 1ULL)) return true;
+    return pin < NUM_DIGITAL_PINS && ((SOC_GPIO_VALID_GPIO_MASK >> pin) & 1ULL);
 #else
-    if (pin < NUM_DIGITAL_PINS) return true;
+    return pin < NUM_DIGITAL_PINS;
 #endif
-    return analogIndexForPin(pin) >= 0;
+}
+
+FLASHMEM bool boardHasPin(uint8_t pin) {
+    return boardHasDigitalPin(pin) || analogIndexForPin(pin) >= 0;
 }
 
 FLASHMEM const char* boardName() {

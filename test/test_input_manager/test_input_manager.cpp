@@ -85,6 +85,7 @@ void setUp(void) {
     // (#740). A test that needs a pin with no ADC narrows this.
     g_stubAnalogFirst = 0;
     g_stubAnalogCount = 100;
+    g_stubDigitalPinMax = 0xFF;   // every real pin does digital I/O (#744)
 }
 void tearDown(void) {}
 
@@ -1393,6 +1394,121 @@ static void test_none_and_can_import_fit_any_pin(void) {
 }
 
 
+// ---------------------------------------------------------------------------
+// #744: digital sensors need a digital pin, I2C sensors an I2C slot.
+// The board here: pins 0..40 do digital I/O; A0..A3 are pins 38..41, so 41 is
+// ADC-only (as Teensy 3.6 A10/A11 are).
+// ---------------------------------------------------------------------------
+
+static void digitalTo40WithAdcOnly41() {
+    g_stubDigitalPinMax = 40;
+    g_stubAnalogFirst = 38;
+    g_stubAnalogCount = 4;
+}
+static uint8_t appEGT()     { return getApplicationIndexByName("EGT"); }
+static uint8_t appAMBIENT() { return getApplicationIndexByName("AMBIENT_TEMP"); }
+static uint8_t sMAX31855()  { return getSensorIndexByName("MAX31855"); }
+static uint8_t sBME280T()   { return getSensorIndexByName("BME280_TEMP"); }
+
+static void test_digital_sensor_refused_on_i2c_slot(void) {
+    digitalTo40WithAdcOnly41();
+    TEST_ASSERT_FALSE(setInputApplication(PIN_I2C_BASE, appEGT(), sMAX31855()));
+    TEST_ASSERT_FALSE(setInputApplication(PIN_I2C_BASE, appEGT()));   // its default too
+    TEST_ASSERT_EQUAL_UINT8(0, occupiedSlots());
+    TEST_ASSERT_TRUE(setInputApplication(5, appEGT(), sMAX31855()));
+}
+
+static void test_digital_sensor_refused_on_adc_only_pin(void) {
+    digitalTo40WithAdcOnly41();
+    TEST_ASSERT_FALSE(setInputApplication(41, appEGT(), sMAX31855()));
+    TEST_ASSERT_EQUAL_UINT8(0, occupiedSlots());
+    // An analog pin that also does digital I/O fits a digital sensor
+    TEST_ASSERT_TRUE(setInputApplication(38, appEGT(), sMAX31855()));
+    // ...and the ADC-only pin still fits an analog sensor
+    TEST_ASSERT_TRUE(setInputApplication(41, appOIL_P()));
+}
+
+static void test_i2c_sensor_refused_on_real_pin(void) {
+    digitalTo40WithAdcOnly41();
+    TEST_ASSERT_FALSE(setInputApplication(5, appAMBIENT(), sBME280T()));
+    TEST_ASSERT_FALSE(setInputApplication(5, appAMBIENT()));   // BME280_TEMP is the default
+    TEST_ASSERT_EQUAL_UINT8(0, occupiedSlots());
+    TEST_ASSERT_TRUE(setInputApplication(PIN_I2C_BASE, appAMBIENT(), sBME280T()));
+    // and an existing digital input can't be switched to it
+    TEST_ASSERT_TRUE(setInputApplication(6, appCHT()));   // MAX31855
+    const Input before = *getInputByPin(6);
+    TEST_ASSERT_FALSE(setInputSensor(6, sBME280T()));
+    TEST_ASSERT_EQUAL_INT(0, memcmp(&before, getInputByPin(6), sizeof(Input)));
+}
+
+static void test_json_import_refuses_digital_and_i2c_misfits(void) {
+    digitalTo40WithAdcOnly41();
+    JsonDocument doc;
+    JsonObject o = doc.to<JsonObject>();
+    o["idx"] = 0;
+    o["pin"] = 5;
+    o["app"] = "AMBIENT_TEMP";
+    o["sensor"] = "BME280_TEMP";
+    o["units"] = "CELSIUS";
+    o["enabled"] = true;
+    TEST_ASSERT_FALSE(importInputFromJSON(o, 0));
+    o["pin"] = PIN_I2C_BASE;
+    o["app"] = "EGT";
+    o["sensor"] = "MAX31855";
+    TEST_ASSERT_FALSE(importInputFromJSON(o, 0));
+    TEST_ASSERT_EQUAL_UINT8(0, occupiedSlots());
+    o["pin"] = 5;
+    TEST_ASSERT_TRUE(importInputFromJSON(o, 0));
+}
+
+// An I2C sensor saved on a real pin reads over the bus whatever its pin: it
+// keeps reading. A digital sensor saved on an I2C slot never could: unreadable.
+static void test_eeprom_load_of_digital_and_i2c_misfits(void) {
+    digitalTo40WithAdcOnly41();
+    TEST_ASSERT_TRUE(setInputApplication(PIN_I2C_BASE, appAMBIENT(), sBME280T()));
+    InputEEPROM bme;
+    buildInputRecord(*getInputByPin(PIN_I2C_BASE), bme);
+    bme.pin = 5;                                   // as SET once accepted
+    Input loaded;
+    memset(&loaded, 0, sizeof(loaded));
+    applyInputRecord(bme, loaded);
+    TEST_ASSERT_EQUAL_UINT8(sBME280T(), loaded.sensorIndex);
+    TEST_ASSERT_NOT_NULL(loaded.readFunction);
+
+    TEST_ASSERT_TRUE(setInputApplication(5, appEGT(), sMAX31855()));
+    InputEEPROM tc;
+    buildInputRecord(*getInputByPin(5), tc);
+    tc.pin = PIN_I2C_BASE + 1;
+    memset(&loaded, 0, sizeof(loaded));
+    applyInputRecord(tc, loaded);
+    TEST_ASSERT_EQUAL_UINT8(sMAX31855(), loaded.sensorIndex);
+    TEST_ASSERT_NULL(loaded.readFunction);
+    TEST_ASSERT_TRUE(isnan(loaded.value));
+}
+
+static void test_pin_kind_predicate(void) {
+    digitalTo40WithAdcOnly41();
+    TEST_ASSERT_TRUE(sensorFitsPin(sMAX31855(), 0));
+    TEST_ASSERT_TRUE(sensorFitsPin(sMAX31855(), 40));
+    TEST_ASSERT_FALSE(sensorFitsPin(sMAX31855(), 41));
+    TEST_ASSERT_FALSE(sensorFitsPin(sMAX31855(), PIN_I2C_BASE));
+    TEST_ASSERT_FALSE(sensorFitsPin(sMAX31855(), PIN_CAN_BASE));
+    TEST_ASSERT_TRUE(sensorFitsPin(sBME280T(), PIN_I2C_BASE));
+    TEST_ASSERT_TRUE(sensorFitsPin(sBME280T(), PIN_I2C_MAX));
+    TEST_ASSERT_FALSE(sensorFitsPin(sBME280T(), 5));
+    TEST_ASSERT_FALSE(sensorFitsPin(sBME280T(), 38));
+    TEST_ASSERT_TRUE(sensorReadsOverI2C(sBME280T()));
+    TEST_ASSERT_FALSE(sensorReadsOverI2C(sMAX31855()));
+    // every digital sensor in the library refuses an I2C slot
+    for (uint8_t i = 1; i < NUM_SENSORS; i++) {
+        const SensorInfo* s = getSensorByIndex(i);
+        if ((PinTypeRequirement)pgm_read_byte(&s->pinTypeRequirement) != PIN_DIGITAL) continue;
+        TEST_ASSERT_FALSE_MESSAGE(sensorFitsPin(i, PIN_I2C_BASE), getSensorNameByIndex(i));
+        TEST_ASSERT_TRUE_MESSAGE(sensorFitsPin(i, 5), getSensorNameByIndex(i));
+    }
+}
+
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_can_import_application_override);
@@ -1462,5 +1578,11 @@ int main(int, char**) {
     RUN_TEST(test_json_import_refuses_analog_sensor_on_digital_pin);
     RUN_TEST(test_eeprom_load_keeps_misfit_input_unreadable);
     RUN_TEST(test_none_and_can_import_fit_any_pin);
+    RUN_TEST(test_digital_sensor_refused_on_i2c_slot);
+    RUN_TEST(test_digital_sensor_refused_on_adc_only_pin);
+    RUN_TEST(test_i2c_sensor_refused_on_real_pin);
+    RUN_TEST(test_json_import_refuses_digital_and_i2c_misfits);
+    RUN_TEST(test_eeprom_load_of_digital_and_i2c_misfits);
+    RUN_TEST(test_pin_kind_predicate);
     return UNITY_END();
 }

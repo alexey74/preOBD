@@ -72,6 +72,7 @@ uint8_t rulesSweepActionRules() { return 0; }
 #endif
 
 int8_t analogIndexForPin(uint8_t) { return -1; }
+bool boardHasDigitalPin(uint8_t pin) { return pin < 0xC0; }   // sensorFitsPin (#744)
 // requireInput() now comes from the amalgamated input_manager.cpp (#411).
 bool i2cBusPinsConflict(uint8_t) { return false; }
 

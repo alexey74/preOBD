@@ -125,12 +125,16 @@ uint8_t preferredUnitsFor(MeasurementType type, uint8_t fallback);
 // unit. 0 for an unknown application.
 uint8_t preferredUnitsForApplication(uint8_t appIndex);
 bool setInputSensor(uint8_t pin, uint8_t sensorIndex);
-// Whether `sensorIndex` can read `pin` (#740): a sensor that reads a voltage
-// (PIN_ANALOG with a read function) needs one of the board's analog pins
-// (board_pins.h). Silent; setInputApplication()/setInputSensor() refuse with
-// printSensorPinRefusal()'s text, and an EEPROM load keeps such an input but
-// doesn't read it.
+// Whether `sensorIndex` can use `pin` (#740, #744): an analog sensor needs one
+// of the board's analog pins (board_pins.h), a digital sensor a pin with
+// digital I/O, an I2C sensor an I2C:n slot; a sensor that reads no pin fits
+// anywhere. Silent; setInputApplication()/setInputSensor() refuse with
+// printSensorPinRefusal()'s text. An EEPROM load keeps such an input but
+// doesn't read it -- except an I2C sensor on a real pin, which reads over the
+// bus whatever its pin and keeps reading, with a warning.
 bool sensorFitsPin(uint8_t sensorIndex, uint8_t pin);
+bool sensorReadsOverI2C(uint8_t sensorIndex);
+void printSensorPinNeed(uint8_t sensorIndex);     // "an analog pin" / "a digital pin" / "an I2C slot"
 void printSensorPinRefusal(uint8_t sensorIndex, uint8_t pin);
 bool setInputAbbr(uint8_t pin, const char* abbr);
 bool setInputDisplayName(uint8_t pin, const char* displayName);

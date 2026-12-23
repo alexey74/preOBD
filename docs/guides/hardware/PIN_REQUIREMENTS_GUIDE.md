@@ -58,7 +58,7 @@ preOBD categorizes pins into three types based on the **hardware interface** req
 
 **What it means:**
 - Sensor uses digital I/O functions (`digitalWrite`, `digitalRead`, `attachInterrupt`)
-- Can use any general-purpose digital pin (0-53 on Mega, excluding reserved)
+- Can use any general-purpose digital pin (0-53 on Mega, excluding reserved). Analog pins work too where the board can use them for digital I/O (on every supported board except Teensy 3.6 `A10`/`A11`/`A21`/`A22`, which are analog only); an `I2C` slot does not
 - Reads discrete HIGH/LOW states or generates chip-select signals
 
 **Typical sensors:**
@@ -262,22 +262,22 @@ The tool prevents assignment of reserved pins:
 
 ### 4. Pin Type Compatibility Validation
 
-The tool ensures sensor pin type requirements match the assigned pin:
+`SET` and `JSON IMPORT` refuse a sensor on a pin of the wrong kind:
 
 **Example errors:**
 ```
-❌ Sensor MAX6675 requires a digital pin, but A0 is an analog pin
-   → Solution: Use digital pin like 6 or 7
-
 ❌ ERROR: VDO_120C_TABLE needs an analog pin; 6 is not one on this board (analog pins: A0-A15)
    → Solution: Use analog pin like A0 or A1
 
-❌ I2C sensor must use 'I2C' as pin (not 20)
-   → Solution: Set pin to "I2C"
+❌ ERROR: MAX6675 needs a digital pin; I2C:0 is not one on this board
+   → Solution: Use a digital pin like 6 or 7
 
-❌ Only I2C sensors can use 'I2C' as pin
-   → Solution: Use physical pin number (A0, 6, etc.)
+❌ ERROR: BME280_TEMP reads over I2C, so it takes an I2C slot, not pin 20
+     Use: SET I2C <application> BME280_TEMP
+   → Solution: Use I2C as the pin
 ```
+
+An input saved this way by an older firmware still loads, with a warning at boot. A sensor that can't use its pin isn't read (it shows `---`); an I2C sensor saved on a physical pin keeps reading, since it reads over the bus, but holds that pin until you move it.
 
 ---
 
@@ -388,59 +388,58 @@ An input saved on such a pin by an older firmware still loads, with a warning at
 
 ---
 
-### Problem: "Sensor requires digital pin, but X is analog"
+### Problem: "needs a digital pin; X is not one on this board"
 
-**Cause:** You assigned an analog pin (e.g., `A0`) to a sensor requiring digital I/O (e.g., MAX6675 thermocouple).
+**Cause:** You assigned a sensor that needs digital I/O (a MAX6675/MAX31855 thermocouple's chip-select, an RPM or speed sensor, a float switch) to an `I2C` slot, or to a pin that can only read analog (Teensy 3.6 `A10`/`A11`/`A21`/`A22`).
 
 **Solution:**
-1. Change pin to digital format: `6`, `7`, etc.
-2. Avoid reserved pins (0, 1, 20, 21, 50-53)
+1. Use a digital pin: `6`, `7`, etc. Most analog pins work too (`A0` on a Mega or Teensy 4).
+2. Avoid reserved pins (`SYSTEM PINS` lists them)
 
 **Example:**
 ```
-❌ Input 0: Pin A0, Application CHT, Sensor MAX6675
-   Error: Sensor requires a digital pin, but A0 is an analog pin
+SET I2C CHT MAX6675
+ERROR: MAX6675 needs a digital pin; I2C:0 is not one on this board
 
-✅ Input 0: Pin 6, Application CHT, Sensor MAX6675
-   Success!
+SET 6 CHT MAX6675
+Input 6 configured as CHT with MAX6675
 ```
 
 ---
 
-### Problem: "I2C sensor must use 'I2C' as pin (not 20)"
+### Problem: "reads over I2C, so it takes an I2C slot, not pin X"
 
-**Cause:** You assigned a physical pin number (e.g., `20`) to an I2C sensor instead of the string `"I2C"`.
+**Cause:** You assigned a physical pin number (e.g., `20`) to an I2C sensor (BME280) instead of `I2C`.
 
 **Solution:**
-1. Change pin to the literal string `I2C` (case-insensitive)
-2. Do not use physical pin numbers for I2C sensors
+1. Use `I2C` as the pin (case-insensitive): each one takes the next I2C slot (`I2C:0`, `I2C:1`, ...)
+2. Do not use physical pin numbers for I2C sensors: they read over the bus, and the pin would be held for nothing
 
 **Example:**
 ```
-❌ Input 0: Pin 20, Sensor BME280_TEMP
-   Error: I2C sensor must use 'I2C' as pin (not 20)
+SET 20 AMBIENT_TEMP BME280_TEMP
+ERROR: BME280_TEMP reads over I2C, so it takes an I2C slot, not pin 20
+  Use: SET I2C <application> BME280_TEMP
 
-✅ Input 0: Pin I2C, Sensor BME280_TEMP
-   Success!
+SET I2C AMBIENT_TEMP BME280_TEMP
+Input I2C configured as AMBIENT_TEMP with BME280_TEMP
 ```
 
 ---
 
-### Problem: "Only I2C sensors can use 'I2C' as pin"
+### Problem: an analog or digital sensor on an `I2C` slot
 
-**Cause:** You used `"I2C"` as pin for a non-I2C sensor (e.g., thermistor).
+**Cause:** You used `I2C` as the pin for a sensor that reads a physical pin (a thermistor, pressure sender, thermocouple, ...).
 
-**Solution:**
-1. I2C pin identifier is reserved for BME280 sensors only
-2. Use physical pin number for non-I2C sensors
+**Solution:** use a physical pin of the kind the error names: `I2C` slots are for BME280 sensors only.
 
 **Example:**
 ```
-❌ Input 0: Pin I2C, Sensor VDO_120C_TABLE
-   Error: Only I2C sensors can use 'I2C' as pin
+SET I2C COOLANT_TEMP VDO_120C_TABLE
+ERROR: VDO_120C_TABLE needs an analog pin; I2C:0 is not one on this board (analog pins: A0-A15)
 
-✅ Input 0: Pin A0, Sensor VDO_120C_TABLE
-   Success!
+SET A0 COOLANT_TEMP VDO_120C_TABLE
+Input A0 configured as COOLANT_TEMP with VDO_120C_TABLE
 ```
 
 ---

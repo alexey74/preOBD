@@ -120,6 +120,10 @@ int8_t analogIndexForPin(uint8_t pin) {
     return (int8_t)(pin - g_stubAnalogFirst);
 }
 bool boardHasPin(uint8_t pin) { return pin <= g_stubDigitalPinMax || analogIndexForPin(pin) >= 0; }
+// Digital I/O: real pins up to the digital max. Never a virtual pin (0xC0+),
+// as on every real board (NUM_DIGITAL_PINS is far below), so the default
+// 0xFF max doesn't make I2C:n / CAN:n slots digital (#744).
+bool boardHasDigitalPin(uint8_t pin) { return pin <= g_stubDigitalPinMax && pin < 0xC0; }
 uint8_t analogPinCount() { return g_stubAnalogFirst == 0xFF ? 0 : g_stubAnalogCount; }
 const char* boardName() { return "NATIVE"; }
 
