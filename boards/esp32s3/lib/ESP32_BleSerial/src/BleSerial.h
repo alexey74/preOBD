@@ -5,6 +5,7 @@
 #include <BLEUtils.h>
 #include <BLEServer.h>
 #include <BLE2902.h>
+#include <cstdint>
 #include "ByteRingBuffer.h"
 
 
@@ -47,6 +48,9 @@ public:
 
 	bool enableLed = false;
 	int ledPin = 13;
+
+	uint32_t ble_pin = 1;
+
 protected:
 	size_t transmitBufferLength;
 	bool bleConnected;

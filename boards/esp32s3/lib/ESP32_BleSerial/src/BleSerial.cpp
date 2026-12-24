@@ -1,5 +1,70 @@
 #include "BleSerial.h"
+#include <cstdint>
 using namespace std;
+
+static const char* TAG = "BLESer";
+
+
+class SecurityCallbacks : public BLESecurityCallbacks {
+		uint32_t ble_pin;
+
+    uint32_t onPassKeyRequest() {
+        // Return a passkey value that the user should enter on the peer device
+        ESP_LOGE(TAG, "passkey rq, sending: %d\n", ble_pin);
+
+				return ble_pin;
+    }
+    
+    void onPassKeyNotify(uint32_t pass_key) {
+        // Display this passkey to the user
+        ESP_LOGE(TAG, "The passkey is: %d\n", pass_key);
+    }
+    
+    bool onSecurityRequest() {
+        // Return true to accept the security request
+        return true;
+    }
+    
+    void onAuthenticationComplete(esp_ble_auth_cmpl_t cmpl) {
+        if (cmpl.success) {
+            ESP_LOGE(TAG, "Authentication successful");
+        } else {
+            ESP_LOGE(TAG, "Authentication failed");
+        }
+    }
+    
+    bool onConfirmPIN(uint32_t pin) {
+        // Return true to confirm the PIN value
+            ESP_LOGE(TAG, "onConfirmPIN: %d\n", pin);
+
+				return pin == ble_pin;
+    }
+
+public:
+		SecurityCallbacks(uint32_t pin): ble_pin(pin) {};
+};
+
+// class SecurityCallbacks : public BLESecurityCallbacks {
+//     uint32_t onPassKeyRequest() override {
+//         return PASSKEY; // Sent to the peer during pairing
+//     }
+
+//     void onPassKeyNotify(uint32_t passkey) override {
+//         ESP_LOGE(TAG, "Pairing PIN: %06d\n", passkey);
+//     }
+
+//     bool onConfirmPIN(uint32_t passkey) override {
+//         return passkey == PASSKEY; // Numeric comparison pairing
+//     }
+
+//     bool onSecurityRequest() override {
+//         return true;
+//     }
+
+//     void onAuthenticationComplete(esp_ble_auth_cmpl_t cmpl) override {
+//         Serial.printf("Auth %s\n", authenticated ? "OK" : "FAILED");
+//     }
+// };
 
 bool BleSerial::connected()
 {
@@ -142,6 +207,18 @@ void BleSerial::begin(const char *name, bool enable_led, int led_pin)
 	ConnectedDeviceCount = 0;
 	BLEDevice::init(name);
 
+ 
+	// Set encryption level
+	BLEDevice::setEncryptionLevel(ESP_BLE_SEC_ENCRYPT);
+	
+	// Set security callbacks
+	BLEDevice::setSecurityCallbacks(new SecurityCallbacks(ble_pin));
+	
+
+	// BLESecurity *pSecurity = new BLESecurity();
+	// pSecurity->setStaticPIN(1);
+	// pSecurity->setAuthenticationMode(ESP_LE_AUTH_REQ_SC_BOND);
+
 	Server = BLEDevice::createServer();
 	Server->setCallbacks(this);
 
@@ -153,6 +230,15 @@ void BleSerial::begin(const char *name, bool enable_led, int led_pin)
 	pAdvertising->setMinPreferred(0x06);
 	pAdvertising->setMinPreferred(0x12);
 	pAdvertising->start();
+
+ 
+	// Configure security parameters
+	BLESecurity *pSecurity = new BLESecurity();
+	// pSecurity->setAuthenticationMode(ESP_LE_AUTH_REQ_SC_BOND);
+	pSecurity->setAuthenticationMode(ESP_LE_AUTH_BOND | ESP_LE_AUTH_REQ_MITM);
+	pSecurity->setCapability(ESP_IO_CAP_OUT);
+	pSecurity->setInitEncryptionKey(ESP_BLE_ENC_KEY_MASK | ESP_BLE_ID_KEY_MASK);
+
 }
 
 void BleSerial::end()
@@ -183,6 +269,8 @@ void BleSerial::SetupSerialService()
 	RxCharacteristic = SerialService->createCharacteristic(
 		BLE_RX_UUID, BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_WRITE |
 		BLECharacteristic::PROPERTY_WRITE_NR | BLECharacteristic::PROPERTY_NOTIFY);
+
+		
 	TxCharacteristic = RxCharacteristic;
 
 	// preOBD patch (#709): plain READ/WRITE, not *_ENCRYPTED. Upstream asks for
@@ -190,9 +278,17 @@ void BleSerial::SetupSerialService()
 	// start pairing itself (macOS, so Chrome's Web Bluetooth there) has every
 	// write refused. preOBD's S3 BLE is a transparent text console, like an
 	// HM-10 (ARCHITECTURE §6.4), which isn't encrypted either.
-	RxCharacteristic->setAccessPermissions((esp_gatt_perm_t)(ESP_GATT_PERM_READ | ESP_GATT_PERM_WRITE));
+	
+	//  RxCharacteristic->setAccessPermissions((esp_gatt_perm_t)(ESP_GATT_PERM_READ_ENCRYPTED | ESP_GATT_PERM_WRITE_ENCRYPTED));
+	RxCharacteristic->setAccessPermissions(ESP_GATT_PERM_READ_ENC_MITM |
+                               ESP_GATT_PERM_WRITE_ENC_MITM);
 
-	RxCharacteristic->addDescriptor(new BLE2902());
+
+	BLE2902 *cccd = new BLE2902();
+	// subscribing to notifications is a write to this descriptor, so protect it too
+	cccd->setAccessPermissions(ESP_GATT_PERM_READ_ENCRYPTED | ESP_GATT_PERM_WRITE_ENCRYPTED);
+
+	RxCharacteristic->addDescriptor(cccd);
 	RxCharacteristic->setCallbacks(this);
 	SerialService->start();
 }

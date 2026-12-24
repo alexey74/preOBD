@@ -42,16 +42,16 @@
 // measured per-feature costs are in docs/development/FEATURE_COSTS.md. (For a one-off local
 // build, put `-D INCLUDE_<X>=0` in your gitignored wiring.ini instead.)
 #define SUPPORTS_CAN              1
-#define SUPPORTS_REALDASH         1
+// #define SUPPORTS_REALDASH         1
 #define SUPPORTS_SERIAL_OUTPUT    1
-#define SUPPORTS_FRAMED_TRANSPORT 1    // nRF52840 coprocessor framed link + broadcasters
-#define SUPPORTS_LCD              1
+// #define SUPPORTS_FRAMED_TRANSPORT 1    // nRF52840 coprocessor framed link + broadcasters
+// #define SUPPORTS_LCD              1
 #define SUPPORTS_ALARMS           1    // control engine (Rules/Actions/Annunciator) — NOT the buzzer
 #define SUPPORTS_BME280           1
 #define SUPPORTS_RELAY_OUTPUT     1    // deprecated shim (→ control-engine Actions)
 #define SUPPORTS_ELM327           1
-#define SUPPORTS_CAN_LAYOUTS      1    // PREOBD output: fixed CAN frame layouts for gauges (#612)
-#define SUPPORTS_TEST_MODE        1    // CLI test injection (optional trigger pin lives in the overlay)
+// #define SUPPORTS_CAN_LAYOUTS      1    // PREOBD output: fixed CAN frame layouts for gauges (#612)
+// #define SUPPORTS_TEST_MODE        1    // CLI test injection (optional trigger pin lives in the overlay)
 
 // ===== SIZING =====
 #define MAX_INPUTS              32
