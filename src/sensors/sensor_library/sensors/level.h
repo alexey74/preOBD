@@ -38,6 +38,11 @@ static const char PSTR_SW_FORD_FUEL_LEVEL_DESC[] PROGMEM = "Ford/Chrysler fuel s
 static const char PSTR_JEEP_CJ_FUEL_LEVEL[] PROGMEM = "JEEP_CJ_FUEL_LEVEL";
 static const char PSTR_JEEP_CJ_FUEL_LEVEL_LABEL[] PROGMEM = "Jeep CJ Fuel Level Sender (0-100%, 10-73\xCE\xA9)";
 
+// ds1603l
+static const char PSTR_XKC_DS1603L_FUEL_LEVEL[] PROGMEM = "DS1603L_FUEL_LEVEL";
+static const char PSTR_XKC_DS1603L_FUEL_LEVEL_LABEL[] PROGMEM = "DS1603L Fuel Level";
+
+
 // ===== SENSOR ENTRIES (X-MACRO) =====
 // X_SENSOR(name, label, description, readFunc, initFunc, measType, calType, defaultCal, minInterval, minVal, maxVal, hash, pinType, ref)
 #define LEVEL_SENSORS \
@@ -60,6 +65,10 @@ static const char PSTR_JEEP_CJ_FUEL_LEVEL_LABEL[] PROGMEM = "Jeep CJ Fuel Level 
              MEASURE_PERCENT, CAL_LEVEL_TABLE, &sw_ford_fuel_level_cal, SENSOR_READ_INTERVAL_MS, 0.0, 100.0, 0x6EFB, PIN_ANALOG, REF_NONE) \
     /* Jeep/AMC */ \
     X_SENSOR(PSTR_JEEP_CJ_FUEL_LEVEL, PSTR_JEEP_CJ_FUEL_LEVEL_LABEL, nullptr, readLevelTable, nullptr, \
-             MEASURE_PERCENT, CAL_LEVEL_TABLE, &jeep_cj_fuel_level_cal, SENSOR_READ_INTERVAL_MS, 0.0, 100.0, 0x0437, PIN_ANALOG, REF_NONE)
+             MEASURE_PERCENT, CAL_LEVEL_TABLE, &jeep_cj_fuel_level_cal, SENSOR_READ_INTERVAL_MS, 0.0, 100.0, 0x0437, PIN_ANALOG, REF_NONE) \
+    /* XKC ds1603 */ \
+    X_SENSOR(PSTR_XKC_DS1603L_FUEL_LEVEL, PSTR_XKC_DS1603L_FUEL_LEVEL_LABEL, nullptr, readDS1603LFuelLevel, nullptr, \
+             MEASURE_PERCENT, CAL_LINEAR, &xkc_ds1603l_cal, 5000, 0.0, 100.0, 0x0674, PIN_DIGITAL, REF_NONE) \
+
 
 #endif // SENSOR_LIBRARY_SENSORS_LEVEL_H

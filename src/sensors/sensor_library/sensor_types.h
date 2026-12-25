@@ -61,6 +61,8 @@ extern void readFloatSwitchNO(Input*);
 extern void readFloatSwitchNC(Input*);
 extern void readHallSpeed(Input*);
 extern void readLevelTable(Input*);
+extern void readDS1603LFuelLevel(Input*);
+
 
 // ===== FORWARD DECLARATIONS: INIT FUNCTIONS =====
 extern void initThermocoupleCS(Input*);

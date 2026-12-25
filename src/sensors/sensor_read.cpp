@@ -67,6 +67,7 @@
 
 // Level sensors
 #include "drivers/level/table.cpp"
+#include "drivers/level/ds1603l.cpp"
 
 // CAN sensors (CAN bus imported sensors)
 #if INCLUDE_CAN

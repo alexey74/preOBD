@@ -84,3 +84,6 @@ boards/*/wiring.ini
 
 # Bench snapshots (tools/bench/config_dirty.py)
 .bench_snapshot_*.json
+compile_commands.json
+platformio_override.ini
+cmds.txt

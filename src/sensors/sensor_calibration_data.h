@@ -43,5 +43,6 @@
 #include "sensor_calibration_data/stewart_warner/sw_calibrations.h"
 #include "sensor_calibration_data/acdelco/acdelco_calibrations.h"
 #include "sensor_calibration_data/bosch/bosch_calibrations.h"
+#include "sensor_calibration_data/xkc/xkc_calibrations.h"  // Add this line
 
 #endif // SENSOR_CALIBRATION_DATA_H
